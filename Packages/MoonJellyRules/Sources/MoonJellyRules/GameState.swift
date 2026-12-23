@@ -1,3 +1,8 @@
+/// Something that happened during a step, for score labels, sounds and haptics.
+public enum GameEvent: Equatable, Sendable {
+    case point, closeShave, crash
+}
+
 /// The complete rules of a run. It knows nothing about drawing, input or frame rate.
 public struct GameState: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
@@ -5,32 +10,22 @@ public struct GameState: Equatable, Sendable {
     }
 
     public private(set) var phase = Phase.ready
-    public private(set) var jellyY = GameState.startY
+    public private(set) var jelly = Jelly()
     /// Jelly height one step earlier, used to draw smoothly between steps.
-    public private(set) var previousJellyY = GameState.startY
-    /// Upward speed. Negative while falling.
-    public private(set) var jellyVelocity = 0.0
-    public private(set) var rocks: [Rock] = []
-    public private(set) var speed = Config.startSpeed
+    public private(set) var previousJellyY = Jelly.startY
+    public private(set) var reef: Reef
+    public private(set) var score = 0
 
+    /// Smallest space so far between the jelly and the column it is passing.
+    private var closestClearance = Double.infinity
     private var stepsSinceCrash = 0
-    private var random: SeededRandom
-
-    /// Halfway between the sea floor and the top of the play area.
-    public static let startY = (Config.floorHeight + Config.playHeight) / 2
 
     public init(seed: UInt64) {
-        self.init(random: SeededRandom(seed: seed))
+        self.init(reef: Reef(seed: seed))
     }
 
-    private init(random: SeededRandom) {
-        self.random = random
-        addRocks()
-    }
-
-    public static func == (a: GameState, b: GameState) -> Bool {
-        a.phase == b.phase && a.jellyY == b.jellyY && a.jellyVelocity == b.jellyVelocity
-            && a.rocks == b.rocks
+    private init(reef: Reef) {
+        self.reef = reef
     }
 
     /// True once a tap will start a new run after a crash.
@@ -42,73 +37,48 @@ public struct GameState: Equatable, Sendable {
     public mutating func pulse() {
         if phase == .over {
             guard canRestart else { return }
-            self = GameState(random: random)
+            self = GameState(reef: reef.next())
         }
         phase = .running
-        jellyVelocity = Config.pulseSpeed
+        jelly.pulse()
     }
 
     /// Advances the game by exactly one fixed timestep.
-    public mutating func step() {
+    @discardableResult
+    public mutating func step() -> GameEvent? {
         switch phase {
         case .ready:
-            return
+            return nil
         case .over:
             stepsSinceCrash += 1
+            return nil
         case .running:
-            moveJelly()
-            moveRocks()
-            if touchesSomething { crash() }
+            return swim()
         }
     }
 
-    private mutating func moveJelly() {
-        let oldVelocity = jellyVelocity
-        jellyVelocity = max(oldVelocity - Config.gravity * Config.timestep, -Config.maxFallSpeed)
-        previousJellyY = jellyY
-        jellyY += (oldVelocity + jellyVelocity) / 2 * Config.timestep
+    private mutating func swim() -> GameEvent? {
+        let gapsBefore = reef.gapsPassed
+        previousJellyY = jelly.y
+        jelly.step()
+        reef.step()
 
-        let highest = Config.playHeight - Config.jellyRadius
-        if jellyY > highest {
-            jellyY = highest
-            jellyVelocity = min(jellyVelocity, 0)
+        if jelly.touchesFloor || reef.hits(y: jelly.y, radius: Config.jellyRadius) {
+            phase = .over
+            previousJellyY = jelly.y
+            return .crash
         }
-    }
-
-    private mutating func moveRocks() {
-        for index in rocks.indices {
-            rocks[index].left -= speed * Config.timestep
+        if reef.gapsPassed > gapsBefore {
+            let isClose = closestClearance <= Config.closeDistance
+            closestClearance = .infinity
+            score += isClose ? Config.closeGapPoints : Config.gapPoints
+            return isClose ? .closeShave : .point
         }
-        rocks.removeAll { $0.right <= 0 }
-        addRocks()
-    }
-
-    private mutating func addRocks() {
-        while rocks.last.map({ $0.left < Config.playWidth }) ?? true {
-            let left = rocks.last.map { $0.left + Config.rockSpacing } ?? Config.firstRockX
-            let previousCenter = rocks.last?.gapCenter ?? GameState.startY
-            rocks.append(makeRock(left: left, after: previousCenter))
+        if let rock = reef.nextRock {
+            let clearance = rock.clearance(
+                x: Config.jellyX, y: jelly.y, radius: Config.jellyRadius)
+            closestClearance = min(closestClearance, clearance)
         }
-    }
-
-    private mutating func makeRock(left: Double, after previousCenter: Double) -> Rock {
-        let height = Config.startGapHeight
-        let margin = Config.minRockLength + height / 2
-        let lowest = max(Config.floorHeight + margin, previousCenter - Config.maxGapShift)
-        let highest = min(Config.playHeight - margin, previousCenter + Config.maxGapShift)
-        let center = Double.random(in: lowest...highest, using: &random)
-        return Rock(left: left, gapCenter: center, gapHeight: height)
-    }
-
-    private var touchesSomething: Bool {
-        let radius = Config.jellyRadius
-        return jellyY - radius <= Config.floorHeight
-            || rocks.contains { $0.hits(x: Config.jellyX, y: jellyY, radius: radius) }
-    }
-
-    private mutating func crash() {
-        phase = .over
-        previousJellyY = jellyY
-        stepsSinceCrash = 0
+        return nil
     }
 }

@@ -1,5 +1,5 @@
 /// SplitMix64. The same seed always gives the same reef, which makes runs repeatable in tests.
-public struct SeededRandom: RandomNumberGenerator, Sendable {
+public struct SeededRandom: RandomNumberGenerator, Equatable, Sendable {
     private var state: UInt64
 
     public init(seed: UInt64) {

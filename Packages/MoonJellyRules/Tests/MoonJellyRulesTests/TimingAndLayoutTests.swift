@@ -1,5 +1,5 @@
 import XCTest
-@testable import MoonJellyRules
+import MoonJellyRules
 
 final class TimingAndLayoutTests: XCTestCase {
     func testFrameRateDoesNotChangeTheGame() {
