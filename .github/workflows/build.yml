@@ -2,6 +2,7 @@ name: Build and test
 
 on:
   push:
+    branches: ["**"]
   workflow_dispatch:
 
 # A newer push replaces a build that is still running, to save paid Mac minutes.
