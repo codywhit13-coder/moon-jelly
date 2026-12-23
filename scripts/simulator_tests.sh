@@ -40,15 +40,11 @@ test_on() {
     -parallel-testing-enabled NO \
     -resultBundlePath "$output/$1.xcresult" || failed=1
   save_screenshots "$1" || echo "Could not export screenshots for $1" >&2
-  xcrun simctl shutdown "$2" || true
 }
 
 small=$(create_simulator "Small iPhone" "iPhone SE (3rd generation)" "iPhone 13 mini" "iPhone 17e")
 large=$(create_simulator "Large iPhone" "iPhone 18 Pro Max" "iPhone 17 Pro Max")
 ipad=$(create_simulator "iPad" "iPad Pro 13-inch (M5)" "iPad (A16)")
-
-# Starting a simulator takes over a minute, so each one starts while earlier work runs.
-xcrun simctl boot "$small"
 
 xcodebuild build-for-testing \
   -project MoonJelly.xcodeproj -scheme MoonJelly \
@@ -56,9 +52,7 @@ xcodebuild build-for-testing \
   -derivedDataPath "$output/derived" \
   SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
 
-xcrun simctl boot "$large"
 test_on small-iphone "$small"
-xcrun simctl boot "$ipad"
 test_on large-iphone "$large"
 test_on ipad "$ipad"
 exit "$failed"
