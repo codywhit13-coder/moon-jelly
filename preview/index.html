@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon Jelly: step 1 preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #24131f; color: #f7dcd0; font: 15px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; }
+  header p { margin: 0; }
+  select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #8a5a68; background: #3a2033; color: inherit; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px 12px; }
+  canvas { display: block; border-radius: 14px; touch-action: none; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <label>Screen
+    <select id="device">
+      <option value="375x667">Small iPhone</option>
+      <option value="440x956" selected>Large iPhone</option>
+      <option value="1032x1376">iPad portrait</option>
+      <option value="1376x1032">iPad landscape</option>
+    </select>
+  </label>
+  <p>Click, tap or press space to swim.</p>
+</header>
+<div id="stage"><canvas id="game" aria-label="Moon Jelly game preview"></canvas></div>
+
+<script>
+// A copy of Packages/MoonJellyRules for trying the feel in a browser. The Swift version is the real game.
+const Config = {
+  playWidth: 360, playHeight: 576, floorHeight: 36,
+  timestep: 1 / 120, maxFrameTime: 0.1,
+  jellyX: 96, jellyRadius: 13, gravity: 1500, pulseSpeed: 430, maxFallSpeed: 470,
+  rockWidth: 58, rockSpacing: 208, firstRockX: 420, minRockLength: 30, maxGapShift: 150,
+  startSpeed: 128, startGapHeight: 168, restartDelay: 0.35,
+};
+const START_Y = (Config.floorHeight + Config.playHeight) / 2;
+
+function hits(rock, x, y, radius) {
+  const dx = x - Math.min(Math.max(x, rock.left), rock.left + Config.rockWidth);
+  const dy = Math.min(Math.max(0, y - rock.gapBottom), Math.max(0, rock.gapTop - y));
+  return dx * dx + dy * dy < radius * radius;
+}
+
+class Game {
+  constructor(random = Math.random) { this.random = random; this.reset(); }
+
+  reset() {
+    this.phase = "ready";
+    this.y = this.previousY = START_Y;
+    this.velocity = 0;
+    this.rocks = [];
+    this.stepsSinceCrash = 0;
+    this.addRocks();
+  }
+
+  get canRestart() {
+    return this.phase === "over" && this.stepsSinceCrash * Config.timestep >= Config.restartDelay;
+  }
+
+  pulse() {
+    if (this.phase === "over") {
+      if (!this.canRestart) return;
+      this.reset();
+    }
+    this.phase = "running";
+    this.velocity = Config.pulseSpeed;
+  }
+
+  step() {
+    if (this.phase === "over") this.stepsSinceCrash++;
+    if (this.phase !== "running") return;
+
+    const old = this.velocity;
+    this.velocity = Math.max(old - Config.gravity * Config.timestep, -Config.maxFallSpeed);
+    this.previousY = this.y;
+    this.y += (old + this.velocity) / 2 * Config.timestep;
+    const highest = Config.playHeight - Config.jellyRadius;
+    if (this.y > highest) { this.y = highest; this.velocity = Math.min(this.velocity, 0); }
+
+    for (const rock of this.rocks) rock.left -= Config.startSpeed * Config.timestep;
+    this.rocks = this.rocks.filter(rock => rock.left + Config.rockWidth > 0);
+    this.addRocks();
+
+    const r = Config.jellyRadius;
+    if (this.y - r <= Config.floorHeight || this.rocks.some(rock => hits(rock, Config.jellyX, this.y, r))) {
+      this.phase = "over";
+      this.previousY = this.y;
+      this.stepsSinceCrash = 0;
+    }
+  }
+
+  addRocks() {
+    let last = this.rocks[this.rocks.length - 1];
+    while (!last || last.left < Config.playWidth) {
+      const half = Config.startGapHeight / 2, margin = Config.minRockLength + half;
+      const previous = last ? last.center : START_Y;
+      const low = Math.max(Config.floorHeight + margin, previous - Config.maxGapShift);
+      const high = Math.min(Config.playHeight - margin, previous + Config.maxGapShift);
+      const center = low + this.random() * (high - low);
+      last = {
+        left: last ? last.left + Config.rockSpacing : Config.firstRockX,
+        center, gapBottom: center - half, gapTop: center + half,
+      };
+      this.rocks.push(last);
+    }
+  }
+}
+</script>
+
+<script>
+const canvas = document.getElementById("game");
+const context = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const device = document.getElementById("device");
+const game = new Game();
+let leftover = 0, lastTime = null, paused = false, screenSize = { width: 440, height: 956 };
+
+function resize() {
+  const [width, height] = device.value.split("x").map(Number);
+  screenSize = { width, height };
+  const fit = Math.min((stage.clientWidth - 24) / width, (stage.clientHeight - 12) / height);
+  const ratio = window.devicePixelRatio || 1;
+  canvas.style.width = `${width * fit}px`;
+  canvas.style.height = `${height * fit}px`;
+  canvas.width = Math.max(1, Math.round(width * fit * ratio));
+  canvas.height = Math.max(1, Math.round(height * fit * ratio));
+}
+
+function input() {
+  if (paused) { paused = false; leftover = 0; }
+  game.pulse();
+}
+function pause() { if (game.phase === "running") paused = true; }
+
+function draw() {
+  const { width, height } = screenSize;
+  const scale = Math.min(width / Config.playWidth, height / Config.playHeight);
+  const side = (width / scale - Config.playWidth) / 2, above = (height / scale - Config.playHeight) / 2;
+  const pixels = canvas.width / width * scale;
+  // Flip the canvas so y points up, as it does in the rules.
+  context.setTransform(pixels, 0, 0, -pixels, side * pixels, (above + Config.playHeight) * pixels);
+  const rect = (color, x, y, w, h) => { context.fillStyle = color; context.fillRect(x, y, w, h); };
+
+  const blend = game.phase === "running" ? leftover / Config.timestep : 1;
+  rect("#faa88c", -side, -above, Config.playWidth + side * 2, Config.playHeight + above * 2);
+  rect("#fcc2a6", 0, Config.playHeight, Config.playWidth, above);
+  const offset = Config.startSpeed * Config.timestep * (1 - blend);
+  for (const rock of game.rocks) {
+    rect("#4a2145", rock.left + offset, 0, Config.rockWidth, rock.gapBottom);
+    rect("#4a2145", rock.left + offset, rock.gapTop, Config.rockWidth, Config.playHeight + above - rock.gapTop);
+  }
+  // Two extra units hide thin edges caused by rounding.
+  const bottom = -above - 2, fullHeight = Config.playHeight + above * 2 + 4;
+  rect("#9e5c66", 0, bottom, Config.playWidth, Config.floorHeight - bottom);
+
+  context.beginPath();
+  context.arc(Config.jellyX, game.previousY + (game.y - game.previousY) * blend, Config.jellyRadius + 2, 0, Math.PI * 2);
+  context.fillStyle = game.phase === "over" ? "#9eb3b8" : "#40c7c2";
+  context.fill();
+  context.lineWidth = 1.5;
+  context.strokeStyle = "#fff";
+  context.stroke();
+
+  rect("#cc7573", -side - 2, bottom, side + 2, fullHeight);
+  rect("#cc7573", Config.playWidth, bottom, side + 2, fullHeight);
+
+  const text = paused ? "Paused. Tap to continue" : { ready: "Tap to swim", running: "", over: "Tap to play again" }[game.phase];
+  context.save();
+  context.translate(Config.playWidth / 2, Config.playHeight * 0.78);
+  context.scale(1, -1);
+  context.fillStyle = "#4a2145";
+  context.font = "600 22px system-ui, sans-serif";
+  context.textAlign = "center";
+  context.fillText(text, 0, 0);
+  context.restore();
+}
+
+function frame(time) {
+  const elapsed = lastTime === null ? 0 : (time - lastTime) / 1000;
+  lastTime = time;
+  if (!paused) {
+    leftover += Math.min(Math.max(elapsed, 0), Config.maxFrameTime);
+    while (leftover >= Config.timestep) { game.step(); leftover -= Config.timestep; }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+canvas.addEventListener("pointerdown", event => { event.preventDefault(); device.blur(); input(); });
+window.addEventListener("keydown", event => {
+  if (event.code !== "Space" || event.target === device) return;
+  event.preventDefault();
+  if (!event.repeat) input();
+});
+window.addEventListener("blur", pause);
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+window.addEventListener("resize", resize);
+device.addEventListener("change", () => { pause(); resize(); device.blur(); });
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

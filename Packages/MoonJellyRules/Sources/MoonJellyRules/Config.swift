@@ -1,0 +1,40 @@
+/// Every gameplay number lives here. Units are play-area units, and y points up.
+public enum Config {
+    // Play area
+    public static let playWidth = 360.0
+    public static let playHeight = 576.0
+    /// The sea floor fills the bottom of the play area, so it shows on every screen shape.
+    public static let floorHeight = 36.0
+
+    // Time
+    public static let timestep = 1.0 / 120.0
+    /// Longest real-time gap simulated in one frame. A longer stall slows the game instead of jumping.
+    public static let maxFrameTime = 0.1
+
+    // Jelly
+    public static let jellyX = 96.0
+    /// Collision radius. The jelly is drawn a little larger, so near misses feel fair.
+    public static let jellyRadius = 13.0
+    public static let gravity = 1500.0
+    public static let pulseSpeed = 430.0
+    public static let maxFallSpeed = 470.0
+
+    // Rock columns
+    public static let rockWidth = 58.0
+    /// Distance from one column's left edge to the next column's left edge.
+    public static let rockSpacing = 208.0
+    /// Left edge of the first column when a run starts.
+    public static let firstRockX = 420.0
+    /// Shortest piece of rock allowed above or below a gap.
+    public static let minRockLength = 30.0
+    /// Furthest a gap center can be from the one before it.
+    public static let maxGapShift = 150.0
+
+    // Starting difficulty. The ramp arrives in step 2.
+    public static let startSpeed = 128.0
+    public static let startGapHeight = 168.0
+
+    // Restart
+    /// Ignores taps for this long after a crash, so a panic tap does not skip the result.
+    public static let restartDelay = 0.35
+}

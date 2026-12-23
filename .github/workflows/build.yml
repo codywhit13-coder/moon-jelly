@@ -1,0 +1,31 @@
+name: Build and test
+
+on:
+  push:
+  workflow_dispatch:
+
+# A newer push replaces a build that is still running, to save paid Mac minutes.
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the game rules
+        run: swift test --package-path Packages/MoonJellyRules -Xswiftc -warnings-as-errors
+      - name: Build the app and test it on three simulators
+        run: bash scripts/simulator_tests.sh build
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+          if-no-files-found: ignore
