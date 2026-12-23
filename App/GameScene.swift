@@ -16,6 +16,7 @@ final class GameScene: SKScene {
     private let leftScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
     private let rightScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
     private let message = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let messagePanel = SKShapeNode()
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
 
     /// Extra scenery height above and below the play area, in play-area units.
@@ -92,6 +93,12 @@ final class GameScene: SKScene {
         message.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight * 0.78)
         message.zPosition = 11
         world.addChild(message)
+
+        // Keeps the text readable when a rock is behind it.
+        messagePanel.fillColor = Palette.panel
+        messagePanel.strokeColor = .clear
+        messagePanel.zPosition = 10.5
+        world.addChild(messagePanel)
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -131,8 +138,17 @@ final class GameScene: SKScene {
         let rockOffset = game.speed * Config.timestep * (1 - blend)
         drawRocks(offset: rockOffset)
 
-        let text = messageText
-        if message.text != text { message.text = text }
+        showMessage(messageText)
+    }
+
+    private func showMessage(_ text: String) {
+        guard message.text != text else { return }
+        message.text = text
+        messagePanel.isHidden = text.isEmpty
+        // An empty message has no size, and too small a panel cannot have rounded corners.
+        guard !text.isEmpty else { return }
+        let area = message.frame.insetBy(dx: -16, dy: -10)
+        messagePanel.path = CGPath(roundedRect: area, cornerWidth: 14, cornerHeight: 14, transform: nil)
     }
 
     private func drawRocks(offset: Double) {
@@ -186,4 +202,5 @@ private enum Palette {
     static let jelly = SKColor(red: 0.25, green: 0.78, blue: 0.76, alpha: 1)
     static let crashedJelly = SKColor(red: 0.62, green: 0.70, blue: 0.72, alpha: 1)
     static let text = SKColor(red: 0.29, green: 0.13, blue: 0.27, alpha: 1)
+    static let panel = SKColor(red: 1.00, green: 0.93, blue: 0.87, alpha: 0.94)
 }
