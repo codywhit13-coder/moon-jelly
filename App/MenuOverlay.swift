@@ -168,6 +168,10 @@ struct MenuOverlay: View {
                 .padding(.horizontal, 16 * unit)
                 .frame(minHeight: max(44, 44 * unit))
                 .background(Color(uiColor: Palette.text), in: .capsule)
+                // Keeps the edge visible in front of a rock.
+                .overlay {
+                    Capsule().strokeBorder(Color(uiColor: Palette.sun).opacity(0.7), lineWidth: 1.5 * unit)
+                }
         }
         .buttonStyle(.plain)
     }

@@ -134,9 +134,6 @@ final class GameScene: SKScene {
 
     private func showCloseShave() {
         closeLabel.show("Close! +\(Config.closeGapPoints)")
-        // Above the jelly, but never on top of the score.
-        let y = min(game.jelly.y + 44, Config.playHeight - 122)
-        closeLabel.position = CGPoint(x: Config.jellyX, y: y)
         closeLabel.alpha = 1
         closeLabel.removeAllActions()
         closeLabel.run(.sequence([.wait(forDuration: 0.5), .fadeOut(withDuration: 0.25)]))
@@ -181,6 +178,8 @@ final class GameScene: SKScene {
             label.zPosition = 11
             world.addChild(label)
         }
+        // Behind the jelly, so the player can always see it.
+        closeLabel.zPosition = 7.2
     }
 
     override func didMove(to view: SKView) {
@@ -228,6 +227,8 @@ final class GameScene: SKScene {
         let behind = game.reef.speed * Config.timestep * (1 - blend)
         let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
         jelly.position = CGPoint(x: Config.jellyX, y: y)
+        // Follows the jelly, but stays below the score.
+        closeLabel.position = CGPoint(x: Config.jellyX, y: min(y + 44, Config.playHeight - 122))
         jelly.wear(model.color)
         jelly.update(
             velocity: game.jelly.velocity, time: animationTime, sincePulse: timeSincePulse,
