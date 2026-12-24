@@ -26,7 +26,9 @@ struct LeaderboardPage: Sendable {
     let rows: [Row]
     /// The player's own row, when it is not already in `rows`.
     let myRow: Row?
-    /// When a weekly board opens for the first time. Nil once it is open.
+    /// False until a weekly board opens for the first time.
+    var isOpen = true
+    /// When a board that is not open yet will open, if Game Center says so.
     var opensOn: Date?
 }
 
@@ -46,13 +48,17 @@ enum GameCenterRequests {
 
     static func page(of board: Leaderboard) async throws -> LeaderboardPage {
         let leaderboard = try await load(board)
-        if let start = leaderboard.startDate, start > .now {
-            return LeaderboardPage(rows: [], myRow: nil, opensOn: start)
-        }
         let (mine, entries, _) = try await leaderboard.loadEntries(
             for: .global, timeScope: .allTime, range: NSRange(location: 1, length: pageLength))
         let myID = mine?.player.gamePlayerID
         let rows = entries.map { row(for: $0, myID: myID) }
+        if rows.isEmpty, board == .weekly {
+            // Before the first week, only the next start date may be known.
+            let dates = [leaderboard.startDate, leaderboard.nextStartDate].compactMap { $0 }
+            if !dates.contains(where: { $0 <= .now }) {
+                return LeaderboardPage(rows: [], myRow: nil, isOpen: false, opensOn: dates.min())
+            }
+        }
         let isListed = rows.contains(where: \.isMe)
         return LeaderboardPage(rows: rows, myRow: isListed ? nil : mine.map { row(for: $0, myID: myID) })
     }

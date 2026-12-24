@@ -54,16 +54,19 @@ struct LeaderboardView: View {
             case .loading: ProgressView("Loading scores")
             case .failed: failed
             case .loaded(let page) where page.rows.isEmpty:
-                if let start = page.opensOn {
-                    note(
-                        "Not open yet",
-                        "This board opens \(start.formatted(date: .complete, time: .omitted)).")
-                } else {
+                if page.isOpen {
                     note("No scores yet", "Finish a run with at least 1 point to be the first.")
+                } else {
+                    note("Not open yet", openingText(page.opensOn))
                 }
             case .loaded(let page): list(page)
             }
         }
+    }
+
+    private func openingText(_ date: Date?) -> String {
+        guard let date else { return "Weekly scores start soon." }
+        return "This board opens \(date.formatted(date: .complete, time: .omitted))."
     }
 
     private var signedOut: some View {
