@@ -3,6 +3,7 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "..");
 const folders = ["preview", "assets"].map(name => path.join(root, name) + path.sep);
+const nameSetting = path.join(root, "Support", "Name.xcconfig");
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".png": "image/png", ".json": "application/json", ".ttf": "font/ttf",
@@ -12,7 +13,7 @@ http.createServer((request, response) => {
   let name = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   if (name === "/") { response.writeHead(302, { Location: "/preview/index.html" }); return response.end(); }
   const file = path.join(root, name);
-  if (!folders.some(folder => file.startsWith(folder))) { response.writeHead(404); return response.end(); }
+  if (file !== nameSetting && !folders.some(folder => file.startsWith(folder))) { response.writeHead(404); return response.end(); }
   if (request.method === "PUT") return save(request, response, file);
   fs.readFile(file, (error, data) => {
     if (error) { response.writeHead(404); return response.end(); }

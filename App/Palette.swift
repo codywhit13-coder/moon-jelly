@@ -12,6 +12,14 @@ enum Palette {
     static let closeCall = UIColor(hex: 0x8FF5DF)
     static let switchOn = UIColor(hex: 0x158F97)
 
+    static let titleEdge = UIColor(hex: 0x38C5B6)
+    static let titleStops: [(color: UIColor, location: Double)] = [
+        (UIColor(hex: 0xFFF8E4), 0), (UIColor(hex: 0xFFE9BE), 0.5),
+        (UIColor(hex: 0xFFB988), 0.78), (UIColor(hex: 0xFB8D74), 1),
+    ]
+    static let moon = UIColor(hex: 0xFFF3D6)
+    static let crater = UIColor(hex: 0xFFBF92)
+
     /// Plain colors past the ends of the pictures.
     static let sky = UIColor(hex: 0xF58B73)
     static let deepSand = UIColor(hex: 0x43163C)

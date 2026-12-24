@@ -1,0 +1,4 @@
+// The game's name. This is the only place to change it: the home-screen label, the title
+// and VoiceOver all read it from here.
+// The App Store name is separate. Change it in App Store Connect, under App Information.
+GAME_NAME = Jellivator

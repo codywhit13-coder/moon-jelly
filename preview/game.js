@@ -29,6 +29,7 @@ let particles = [], popups = [];
 let leftover = 0, lastTime = null, paused = false, screenSize = { width: 440, height: 956 };
 
 const images = {};
+let title = null;
 function loadImages() {
   const names = ["backgrounds/water", "backgrounds/far", "backgrounds/mid", "backgrounds/surface", "backgrounds/sand", "backgrounds/wall", "sprites/impact", "sprites/jelly-crashed", "sprites/bubble", "sprites/puff", "sprites/spark", "sprites/shard"];
   for (let i = 1; i <= 3; i++) names.push(`sprites/rock-lower-${i}`, `sprites/rock-upper-${i}`, ...Ranks.map(rank => `sprites/jelly-${rank.color}-${i}`));
@@ -252,7 +253,7 @@ function drawJelly(y, calm) {
 const Menus = {
   home() {
     const rank = rankFor(best), next = nextRank(best);
-    return `<img class="title" src="/assets/ui/title.png" alt="Moon Jelly"><div class="space"></div><p class="prompt">Tap to swim</p>
+    return `<img class="title" src="${title.picture}" alt="${title.name}"><div class="space"></div><p class="prompt">Tap to swim</p>
       <button class="wide rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b><small>${best ? `Best ${best}${next ? ". " : ""}` : ""}${next ? `Next: ${next.name} at ${next.score}` : ""}</small></span></span></button>
       <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="settings"><span>Settings</span></button></div>`;
   },
@@ -304,4 +305,4 @@ window.addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 window.addEventListener("resize", resize);
 device.addEventListener("change", () => { pause(); resize(); device.blur(); });
-Promise.all([loadImages(), document.fonts.load('40px "Potta One"')]).then(() => { resize(); requestAnimationFrame(frame); });
+Promise.all([loadImages(), gameName(), document.fonts.load('40px "Potta One"')]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });

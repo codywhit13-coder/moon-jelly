@@ -34,14 +34,9 @@ struct MenuOverlay: View {
 
     private func home(unit: Double) -> some View {
         VStack(spacing: 0) {
-            Image(uiImage: Art.image("title"))
-                .resizable()
-                .scaledToFit()
-                .frame(width: 330 * unit)
+            TitleView(name: GameName.text, unit: unit)
                 .padding(.top, 12 * unit)
                 .allowsHitTesting(false)
-                .accessibilityLabel("Moon Jelly")
-                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             OutlinedText(text: "Tap to swim", size: 27 * unit, outline: 7 * unit)
                 .allowsHitTesting(false)

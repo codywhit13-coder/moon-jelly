@@ -6,9 +6,17 @@ import SwiftUI
 enum Lettering {
     nonisolated static let fontName = "PottaOne-Regular"
 
+    static func font(size: Double) -> UIFont {
+        UIFont(name: fontName, size: size) ?? .systemFont(ofSize: size, weight: .heavy)
+    }
+
+    static func width(_ text: String, size: Double) -> Double {
+        NSAttributedString(string: text, attributes: [.font: font(size: size)]).size().width
+    }
+
     /// The shape of a line of text with y pointing up, centered on (0, 0).
     static func path(_ text: String, size: Double) -> CGPath {
-        let font = UIFont(name: fontName, size: size) ?? .systemFont(ofSize: size, weight: .heavy)
+        let font = Self.font(size: size)
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: [.font: font]))
         let path = CGMutablePath()

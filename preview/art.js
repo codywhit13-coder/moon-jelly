@@ -536,38 +536,6 @@ function drawButton(c, fill, light, shade, isPressed) {
   });
 }
 
-// The name, cut and printed letter by letter. The second o is the moon.
-const TITLE = { width: 330, height: 196 };
-function drawTitle(c) {
-  const letters = [];
-  const line = (word, x, y, size, turns) => {
-    c.font = `${size}px "Potta One"`;
-    [...word].forEach((letter, i) => { const width = c.measureText(letter).width; letters.push({ letter, size, x: x + width / 2, y: y + (i % 2 ? 2.5 : -1.5), turn: turns[i], width }); x += width * 0.98; });
-  };
-  line("Moon", 24, 112, 88, [0.06, -0.03, 0, -0.05]);
-  line("Jelly", 72, 36, 88, [0.05, -0.04, 0.03, -0.03, 0.05]);
-  const each = draw => letters.forEach((item, i) => { c.save(); c.translate(item.x, item.y); c.rotate(item.turn); c.scale(1, -1); c.font = `${item.size}px "Potta One"`; c.textAlign = "center"; c.textBaseline = "alphabetic"; draw(item, i); c.restore(); });
-  const isMoon = i => i === 2, moonY = -30, moon = 25;
-  const outline = (width, color, dx = 0, dy = 0) => each((item, i) => {
-    c.strokeStyle = c.fillStyle = color; c.lineWidth = width;
-    if (isMoon(i)) { c.fill(circle(dx, moonY + dy, moon + width / 2)); return; }
-    c.strokeText(item.letter, dx, dy);
-  });
-  outline(17, INK, 0, 5); outline(17, INK);
-  outline(5.5, "#38c5b6", 0, 1.5);
-  each((item, i) => {
-    if (isMoon(i)) {
-      inked(c, circle(0, moonY, moon), "#fff3d6", 0, () => {
-        c.fillStyle = "#ffbf92"; for (const [x, y, r] of [[-8, -8, 6], [9, 3, 7], [-6, 11, 4.4], [6, -14, 3.4]]) c.fill(circle(x, moonY + y, r, r * 0.88));
-        c.fillStyle = "#fffdf0"; for (const [x, y, r] of [[-8, -8, 6], [9, 3, 7], [-6, 11, 4.4]]) gouge(c, x - r * 0.7, moonY + y + r * 0.75, r * 1.5, 0, 0.8, 1);
-      });
-      return;
-    }
-    c.fillStyle = gradient(c, 0, -66, 0, 14, [[0, "#fff8e4"], [0.5, "#ffe9be"], [0.78, "#ffb988"], [1, "#fb8d74"]]);
-    c.fillText(item.letter, 0, 0);
-  });
-}
-
 // MARK: List of files
 
 function allPictures() {
@@ -579,7 +547,6 @@ function allPictures() {
     ["backgrounds/sand.png", picture(TILE_WIDTH, SAND_DEPTH, 4, drawSand)],
     ["backgrounds/wall.png", picture(WALL.width, WALL.height, 3, drawWall)],
     ["sprites/impact.png", picture(IMPACT, IMPACT, 5, drawImpact)],
-    ["ui/title.png", picture(TITLE.width, TITLE.height, 5, drawTitle)],
     ["ui/panel.png", picture(SLICE.size, SLICE.size, 5, drawPanel)],
   ];
   for (let i = 1; i <= 3; i++) {

@@ -40,7 +40,7 @@ final class GameViewController: UIViewController {
         gameView.isMultipleTouchEnabled = true
         gameView.isAccessibilityElement = true
         gameView.accessibilityIdentifier = "game"
-        gameView.accessibilityLabel = "Moon Jelly game. Tap to swim."
+        gameView.accessibilityLabel = "\(GameName.text) game. Tap to swim."
         gameView.accessibilityTraits = .allowsDirectInteraction
         view = gameView
     }
