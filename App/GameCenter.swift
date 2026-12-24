@@ -32,6 +32,11 @@ final class GameCenter {
         GKLocalPlayer.local.authenticateHandler = { [weak self] signInScreen, _ in
             self?.signInChanged(signInScreen: signInScreen)
         }
+        Task {
+            // Game Center may never answer. A late answer still updates the status.
+            try? await Task.sleep(for: .seconds(8))
+            if status == .connecting { status = .signedOut }
+        }
     }
 
     func signIn() {

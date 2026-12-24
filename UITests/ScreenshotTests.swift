@@ -24,7 +24,9 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Leaderboard"].firstMatch.tap()
             let done = app.buttons["Done"].firstMatch
             XCTAssertTrue(done.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.staticTexts["You're not signed in"].waitForExistence(timeout: 30))
+            let savedScores = NSPredicate(format: "label CONTAINS %@", "saved on this device")
+            let note = app.staticTexts.matching(savedScores).firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 30), app.debugDescription)
             saveScreenshot("\(name)-5-signed-out")
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 10))

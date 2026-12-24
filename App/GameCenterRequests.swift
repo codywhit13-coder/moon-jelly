@@ -26,6 +26,8 @@ struct LeaderboardPage: Sendable {
     let rows: [Row]
     /// The player's own row, when it is not already in `rows`.
     let myRow: Row?
+    /// When a weekly board opens for the first time. Nil once it is open.
+    var opensOn: Date?
 }
 
 /// Talks to Game Center and turns its answers into plain values.
@@ -43,7 +45,11 @@ enum GameCenterRequests {
     }
 
     static func page(of board: Leaderboard) async throws -> LeaderboardPage {
-        let (mine, entries, _) = try await load(board).loadEntries(
+        let leaderboard = try await load(board)
+        if let start = leaderboard.startDate, start > .now {
+            return LeaderboardPage(rows: [], myRow: nil, opensOn: start)
+        }
+        let (mine, entries, _) = try await leaderboard.loadEntries(
             for: .global, timeScope: .allTime, range: NSRange(location: 1, length: pageLength))
         let myID = mine?.player.gamePlayerID
         let rows = entries.map { row(for: $0, myID: myID) }

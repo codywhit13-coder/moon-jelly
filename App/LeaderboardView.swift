@@ -54,7 +54,13 @@ struct LeaderboardView: View {
             case .loading: ProgressView("Loading scores")
             case .failed: failed
             case .loaded(let page) where page.rows.isEmpty:
-                note("No scores yet", "Finish a run with at least 1 point to be the first.")
+                if let start = page.opensOn {
+                    note(
+                        "Not open yet",
+                        "This board opens \(start.formatted(date: .complete, time: .omitted)).")
+                } else {
+                    note("No scores yet", "Finish a run with at least 1 point to be the first.")
+                }
             case .loaded(let page): list(page)
             }
         }
@@ -62,23 +68,25 @@ struct LeaderboardView: View {
 
     private var signedOut: some View {
         VStack(spacing: 20) {
-            note(
-                "You're not signed in",
-                gameCenter.canSignIn
-                    ? "Sign in to Game Center to compare scores. Your scores are saved on this device until then."
-                    : "Sign in to Game Center in the Settings app to compare scores. Your scores are saved on this device until then."
-            )
             if gameCenter.canSignIn {
+                note(
+                    "You're not signed in",
+                    "Sign in to Game Center to compare scores. Your scores are saved on this device until then.")
                 Button("Sign in") { gameCenter.signIn() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+            } else {
+                note(
+                    "Game Center isn't connected",
+                    "Check your internet connection, or sign in to Game Center in the Settings app. "
+                        + "Your scores are saved on this device until then.")
             }
         }
     }
 
     private var failed: some View {
         VStack(spacing: 20) {
-            note("Can't load scores", "Check your internet connection. Your own scores are saved and will be sent later.")
+            note("Can't load scores", "Check your internet connection or try again later. Your own scores are saved.")
             Button("Try again") { Task { await load() } }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

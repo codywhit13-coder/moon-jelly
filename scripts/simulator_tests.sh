@@ -27,6 +27,8 @@ save_screenshots() {
   xcrun xcresulttool export attachments --path "$output/$1.xcresult" --output-path "$folder"
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$folder/manifest.json" |
     while IFS=$'\t' read -r file name; do
+      # A failed test also saves text files.
+      [[ "$file" == *.txt ]] && continue
       sips -Z 1400 -s format jpeg -s formatOptions 80 "$folder/$file" --out "$folder/${name%%_*}.jpg" >/dev/null
       rm "$folder/$file"
     done
