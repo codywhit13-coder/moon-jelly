@@ -13,6 +13,8 @@ final class ScreenshotTests: XCTestCase {
         for (orientation, name) in orientations {
             XCUIDevice.shared.orientation = orientation
             let app = XCUIApplication()
+            // Stands in for a best score saved by an earlier run.
+            app.launchArguments = ["-bestScore", "12"]
             app.launch()
             let game = app.descendants(matching: .any)["game"].firstMatch
             XCTAssertTrue(game.waitForExistence(timeout: 20))

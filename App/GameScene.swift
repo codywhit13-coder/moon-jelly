@@ -7,6 +7,8 @@ final class GameScene: SKScene {
     private var clock = StepClock()
     private var lastFrameTime: TimeInterval?
     private var isRunPaused = false
+    private let bestScores = BestScoreStore()
+    private var isNewBest = false
 
     /// Everything measured in play-area units. Scaled and centered as one piece.
     private let world = SKNode()
@@ -15,8 +17,9 @@ final class GameScene: SKScene {
     private let ceiling = SKSpriteNode(color: Palette.ceiling, size: .zero)
     private let leftScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
     private let rightScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
-    private let message = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-    private let messagePanel = SKShapeNode()
+    private let message = PanelLabel(fontSize: 22, textColor: Palette.text, panelColor: Palette.panel)
+    private let scoreLabel = PanelLabel(fontSize: 30, textColor: Palette.text, panelColor: Palette.panel)
+    private let closeLabel = PanelLabel(fontSize: 17, textColor: Palette.text, panelColor: Palette.closePanel)
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
 
     /// Extra scenery height above and below the play area, in play-area units.
@@ -60,9 +63,29 @@ final class GameScene: SKScene {
         let frameTime = currentTime - (lastFrameTime ?? currentTime)
         lastFrameTime = currentTime
         if !isRunPaused {
-            for _ in 0..<clock.advance(by: frameTime) { game.step() }
+            for _ in 0..<clock.advance(by: frameTime) {
+                if let event = game.step() { respond(to: event) }
+            }
         }
         draw()
+    }
+
+    private func respond(to event: GameEvent) {
+        switch event {
+        case .point: break
+        case .closeShave: showCloseShave()
+        case .crash: isNewBest = bestScores.record(game.score)
+        }
+    }
+
+    private func showCloseShave() {
+        closeLabel.show("Close! +\(Config.closeGapPoints)")
+        // Above the jelly, but never on top of the score.
+        let y = min(game.jelly.y + 42, Config.playHeight - 90)
+        closeLabel.position = CGPoint(x: Config.jellyX, y: y)
+        closeLabel.alpha = 1
+        closeLabel.removeAllActions()
+        closeLabel.run(.sequence([.wait(forDuration: 0.5), .fadeOut(withDuration: 0.25)]))
     }
 
     // MARK: Drawing
@@ -85,20 +108,13 @@ final class GameScene: SKScene {
         jelly.zPosition = 3
         world.addChild(jelly)
 
-        message.fontSize = 22
-        message.fontColor = Palette.text
-        message.numberOfLines = 2
-        message.horizontalAlignmentMode = .center
-        message.verticalAlignmentMode = .center
-        message.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight * 0.78)
-        message.zPosition = 11
-        world.addChild(message)
-
-        // Keeps the text readable when a rock is behind it.
-        messagePanel.fillColor = Palette.panel
-        messagePanel.strokeColor = .clear
-        messagePanel.zPosition = 10.5
-        world.addChild(messagePanel)
+        message.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight * 0.76)
+        scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 34)
+        closeLabel.alpha = 0
+        for label in [message, scoreLabel, closeLabel] {
+            label.zPosition = 11
+            world.addChild(label)
+        }
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -131,36 +147,27 @@ final class GameScene: SKScene {
     private func draw() {
         // Draw between the last two steps, so motion stays smooth at any frame rate.
         let blend = game.phase == .running ? clock.blend : 1
-        let y = game.previousJellyY + (game.jellyY - game.previousJellyY) * blend
+        let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
         jelly.position = CGPoint(x: Config.jellyX, y: y)
         jelly.fillColor = game.phase == .over ? Palette.crashedJelly : Palette.jelly
 
-        let rockOffset = game.speed * Config.timestep * (1 - blend)
+        let rockOffset = game.reef.speed * Config.timestep * (1 - blend)
         drawRocks(offset: rockOffset)
 
-        showMessage(messageText)
-    }
-
-    private func showMessage(_ text: String) {
-        guard message.text != text else { return }
-        message.text = text
-        messagePanel.isHidden = text.isEmpty
-        // An empty message has no size, and too small a panel cannot have rounded corners.
-        guard !text.isEmpty else { return }
-        let area = message.frame.insetBy(dx: -16, dy: -10)
-        messagePanel.path = CGPath(roundedRect: area, cornerWidth: 14, cornerHeight: 14, transform: nil)
+        message.show(messageText)
+        scoreLabel.show(game.phase == .ready ? "" : "\(game.score)")
     }
 
     private func drawRocks(offset: Double) {
-        while rockNodes.count < game.rocks.count { addRockNodes() }
+        while rockNodes.count < game.reef.rocks.count { addRockNodes() }
 
         for (index, nodes) in rockNodes.enumerated() {
-            let isUsed = index < game.rocks.count
+            let isUsed = index < game.reef.rocks.count
             nodes.lower.isHidden = !isUsed
             nodes.upper.isHidden = !isUsed
             guard isUsed else { continue }
 
-            let rock = game.rocks[index]
+            let rock = game.reef.rocks[index]
             let x = rock.left + offset
             nodes.lower.position = CGPoint(x: x, y: 0)
             nodes.lower.size = CGSize(width: Config.rockWidth, height: rock.gapBottom)
@@ -186,9 +193,9 @@ final class GameScene: SKScene {
     private var messageText: String {
         if isRunPaused { return "Paused\nTap to continue" }
         switch game.phase {
-        case .ready: return "Tap to swim"
+        case .ready: return bestScores.best > 0 ? "Best \(bestScores.best)\nTap to swim" : "Tap to swim"
         case .running: return ""
-        case .over: return "Tap to play again"
+        case .over: return (isNewBest ? "New best!" : "Best \(bestScores.best)") + "\nTap to play again"
         }
     }
 }
@@ -203,4 +210,5 @@ private enum Palette {
     static let crashedJelly = SKColor(red: 0.62, green: 0.70, blue: 0.72, alpha: 1)
     static let text = SKColor(red: 0.29, green: 0.13, blue: 0.27, alpha: 1)
     static let panel = SKColor(red: 1.00, green: 0.93, blue: 0.87, alpha: 0.94)
+    static let closePanel = SKColor(red: 0.62, green: 0.94, blue: 0.90, alpha: 0.96)
 }

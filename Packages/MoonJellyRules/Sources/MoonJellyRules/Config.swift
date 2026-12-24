@@ -30,9 +30,25 @@ public enum Config {
     /// Furthest a gap center can be from the one before it.
     public static let maxGapShift = 150.0
 
-    // Starting difficulty. The ramp arrives in step 2.
+    // Difficulty. Speed and gap height change evenly over the first gaps, then stay level.
+    public static let rampGaps = 60
     public static let startSpeed = 128.0
+    public static let endSpeed = 190.0
     public static let startGapHeight = 168.0
+    public static let endGapHeight = 122.0
+
+    // Drift. After this many gaps the openings move up and down, a little more each time.
+    public static let driftStartGap = 20
+    /// Furthest an opening moves above or below its middle position.
+    public static let maxDrift = 24.0
+    /// Seconds for one full up-and-down movement.
+    public static let driftPeriod = 4.0
+
+    // Scoring
+    public static let gapPoints = 1
+    /// Total for a gap passed very close to the rock.
+    public static let closeGapPoints = 2
+    public static let closeDistance = 9.0
 
     // Restart
     /// Ignores taps for this long after a crash, so a panic tap does not skip the result.

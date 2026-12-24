@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moon Jelly: step 1 preview</title>
+<title>Moon Jelly: step 2 preview</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -36,14 +36,79 @@ const Config = {
   timestep: 1 / 120, maxFrameTime: 0.1,
   jellyX: 96, jellyRadius: 13, gravity: 1500, pulseSpeed: 430, maxFallSpeed: 470,
   rockWidth: 58, rockSpacing: 208, firstRockX: 420, minRockLength: 30, maxGapShift: 150,
-  startSpeed: 128, startGapHeight: 168, restartDelay: 0.35,
+  rampGaps: 60, startSpeed: 128, endSpeed: 190, startGapHeight: 168, endGapHeight: 122,
+  driftStartGap: 20, maxDrift: 24, driftPeriod: 4,
+  gapPoints: 1, closeGapPoints: 2, closeDistance: 9, restartDelay: 0.35,
 };
 const START_Y = (Config.floorHeight + Config.playHeight) / 2;
 
-function hits(rock, x, y, radius) {
+const clamp01 = value => Math.min(Math.max(value, 0), 1);
+const Difficulty = {
+  speed: gaps => Config.startSpeed + (Config.endSpeed - Config.startSpeed) * clamp01(gaps / Config.rampGaps),
+  gapHeight: gap => Config.startGapHeight + (Config.endGapHeight - Config.startGapHeight) * clamp01(gap / Config.rampGaps),
+  drift: gap => Config.maxDrift * clamp01((gap - Config.driftStartGap) / (Config.rampGaps - Config.driftStartGap)),
+};
+
+function clearance(rock, x, y, radius) {
   const dx = x - Math.min(Math.max(x, rock.left), rock.left + Config.rockWidth);
   const dy = Math.min(Math.max(0, y - rock.gapBottom), Math.max(0, rock.gapTop - y));
-  return dx * dx + dy * dy < radius * radius;
+  return Math.sqrt(dx * dx + dy * dy) - radius;
+}
+
+function moveJelly(jelly) {
+  const old = jelly.velocity;
+  jelly.velocity = Math.max(old - Config.gravity * Config.timestep, -Config.maxFallSpeed);
+  jelly.y += (old + jelly.velocity) / 2 * Config.timestep;
+  const highest = Config.playHeight - Config.jellyRadius;
+  if (jelly.y > highest) { jelly.y = highest; jelly.velocity = Math.min(jelly.velocity, 0); }
+}
+
+class Reef {
+  constructor(random) { this.random = random; this.rocks = []; this.time = 0; this.addRocks(); }
+
+  get nextRock() {
+    return this.rocks.find(rock => rock.left + Config.rockWidth > Config.jellyX - Config.jellyRadius);
+  }
+  get gapsPassed() { return this.nextRock.number; }
+  get speed() { return Difficulty.speed(this.gapsPassed); }
+
+  step() {
+    const distance = this.speed * Config.timestep;
+    this.time += Config.timestep;
+    for (const rock of this.rocks) { rock.left -= distance; this.moveOpening(rock); }
+    this.rocks = this.rocks.filter(rock => rock.left + Config.rockWidth > 0);
+    this.addRocks();
+  }
+
+  hits(y, radius) { return clearance(this.nextRock, Config.jellyX, y, radius) < 0; }
+
+  moveOpening(rock) {
+    rock.gapCenter = rock.restingCenter
+      + rock.drift * Math.sin(2 * Math.PI * this.time / Config.driftPeriod + rock.driftPhase);
+    rock.gapBottom = rock.gapCenter - rock.gapHeight / 2;
+    rock.gapTop = rock.gapCenter + rock.gapHeight / 2;
+  }
+
+  addRocks() {
+    let last = this.rocks[this.rocks.length - 1];
+    while (!last || last.left < Config.playWidth) {
+      const number = last ? last.number + 1 : 0;
+      const gapHeight = Difficulty.gapHeight(number), drift = Difficulty.drift(number);
+      const maxShift = Config.maxGapShift - drift - (last ? last.drift : 0);
+      const previous = last ? last.restingCenter : START_Y;
+      const margin = Config.minRockLength + gapHeight / 2 + drift;
+      const low = Math.max(Config.floorHeight + margin, previous - maxShift);
+      const high = Math.min(Config.playHeight - margin, previous + maxShift);
+      last = {
+        number, gapHeight, drift,
+        left: last ? last.left + Config.rockSpacing : Config.firstRockX,
+        restingCenter: low + this.random() * (high - low),
+        driftPhase: this.random() * 2 * Math.PI,
+      };
+      this.moveOpening(last);
+      this.rocks.push(last);
+    }
+  }
 }
 
 class Game {
@@ -51,11 +116,12 @@ class Game {
 
   reset() {
     this.phase = "ready";
-    this.y = this.previousY = START_Y;
-    this.velocity = 0;
-    this.rocks = [];
+    this.jelly = { y: START_Y, velocity: 0 };
+    this.previousY = START_Y;
+    this.reef = new Reef(this.random);
+    this.score = 0;
+    this.closest = Infinity;
     this.stepsSinceCrash = 0;
-    this.addRocks();
   }
 
   get canRestart() {
@@ -68,46 +134,32 @@ class Game {
       this.reset();
     }
     this.phase = "running";
-    this.velocity = Config.pulseSpeed;
+    this.jelly.velocity = Config.pulseSpeed;
   }
 
   step() {
     if (this.phase === "over") this.stepsSinceCrash++;
-    if (this.phase !== "running") return;
+    if (this.phase !== "running") return null;
 
-    const old = this.velocity;
-    this.velocity = Math.max(old - Config.gravity * Config.timestep, -Config.maxFallSpeed);
-    this.previousY = this.y;
-    this.y += (old + this.velocity) / 2 * Config.timestep;
-    const highest = Config.playHeight - Config.jellyRadius;
-    if (this.y > highest) { this.y = highest; this.velocity = Math.min(this.velocity, 0); }
+    const gapsBefore = this.reef.gapsPassed;
+    this.previousY = this.jelly.y;
+    moveJelly(this.jelly);
+    this.reef.step();
 
-    for (const rock of this.rocks) rock.left -= Config.startSpeed * Config.timestep;
-    this.rocks = this.rocks.filter(rock => rock.left + Config.rockWidth > 0);
-    this.addRocks();
-
-    const r = Config.jellyRadius;
-    if (this.y - r <= Config.floorHeight || this.rocks.some(rock => hits(rock, Config.jellyX, this.y, r))) {
+    const y = this.jelly.y, r = Config.jellyRadius;
+    if (y - r <= Config.floorHeight || this.reef.hits(y, r)) {
       this.phase = "over";
-      this.previousY = this.y;
-      this.stepsSinceCrash = 0;
+      this.previousY = y;
+      return "crash";
     }
-  }
-
-  addRocks() {
-    let last = this.rocks[this.rocks.length - 1];
-    while (!last || last.left < Config.playWidth) {
-      const half = Config.startGapHeight / 2, margin = Config.minRockLength + half;
-      const previous = last ? last.center : START_Y;
-      const low = Math.max(Config.floorHeight + margin, previous - Config.maxGapShift);
-      const high = Math.min(Config.playHeight - margin, previous + Config.maxGapShift);
-      const center = low + this.random() * (high - low);
-      last = {
-        left: last ? last.left + Config.rockSpacing : Config.firstRockX,
-        center, gapBottom: center - half, gapTop: center + half,
-      };
-      this.rocks.push(last);
+    if (this.reef.gapsPassed > gapsBefore) {
+      const isClose = this.closest <= Config.closeDistance;
+      this.closest = Infinity;
+      this.score += isClose ? Config.closeGapPoints : Config.gapPoints;
+      return isClose ? "closeShave" : "point";
     }
+    this.closest = Math.min(this.closest, clearance(this.reef.nextRock, Config.jellyX, y, r));
+    return null;
   }
 }
 </script>
@@ -118,6 +170,10 @@ const context = canvas.getContext("2d");
 const stage = document.getElementById("stage");
 const device = document.getElementById("device");
 const game = new Game();
+// Some viewers block saved data. The preview then remembers the best score until it is closed.
+let storage = null;
+try { storage = window.localStorage; } catch {}
+let best = Number(storage?.getItem("bestScore")) || 0, isNewBest = false, closeAge = Infinity, closeY = 0;
 let leftover = 0, lastTime = null, paused = false, screenSize = { width: 440, height: 956 };
 
 function resize() {
@@ -149,8 +205,8 @@ function draw() {
   const blend = game.phase === "running" ? leftover / Config.timestep : 1;
   rect("#faa88c", -side, -above, Config.playWidth + side * 2, Config.playHeight + above * 2);
   rect("#fcc2a6", 0, Config.playHeight, Config.playWidth, above);
-  const offset = Config.startSpeed * Config.timestep * (1 - blend);
-  for (const rock of game.rocks) {
+  const offset = game.reef.speed * Config.timestep * (1 - blend);
+  for (const rock of game.reef.rocks) {
     rect("#4a2145", rock.left + offset, 0, Config.rockWidth, rock.gapBottom);
     rect("#4a2145", rock.left + offset, rock.gapTop, Config.rockWidth, Config.playHeight + above - rock.gapTop);
   }
@@ -159,7 +215,7 @@ function draw() {
   rect("#9e5c66", 0, bottom, Config.playWidth, Config.floorHeight - bottom);
 
   context.beginPath();
-  context.arc(Config.jellyX, game.previousY + (game.y - game.previousY) * blend, Config.jellyRadius + 2, 0, Math.PI * 2);
+  context.arc(Config.jellyX, game.previousY + (game.jelly.y - game.previousY) * blend, Config.jellyRadius + 2, 0, Math.PI * 2);
   context.fillStyle = game.phase === "over" ? "#9eb3b8" : "#40c7c2";
   context.fill();
   context.lineWidth = 1.5;
@@ -169,32 +225,54 @@ function draw() {
   rect("#cc7573", -side - 2, bottom, side + 2, fullHeight);
   rect("#cc7573", Config.playWidth, bottom, side + 2, fullHeight);
 
-  const text = paused ? "Paused. Tap to continue" : { ready: "Tap to swim", running: "", over: "Tap to play again" }[game.phase];
-  context.save();
-  context.translate(Config.playWidth / 2, Config.playHeight * 0.78);
-  context.scale(1, -1);
-  if (text) {
-    // Keeps the text readable when a rock is behind it.
-    context.font = "600 22px system-ui, sans-serif";
-    const panel = context.measureText(text).width + 32;
-    context.fillStyle = "rgba(255, 237, 222, 0.94)";
-    context.beginPath();
-    context.roundRect(-panel / 2, -28, panel, 42, 14);
-    context.fill();
+  const lines = paused ? ["Paused", "Tap to continue"] : {
+    ready: best > 0 ? [`Best ${best}`, "Tap to swim"] : ["Tap to swim"],
+    running: [],
+    over: [isNewBest ? "New best!" : `Best ${best}`, "Tap to play again"],
+  }[game.phase];
+  const pale = "rgba(255, 237, 222, 0.94)";
+  if (lines.length) panelText(lines, Config.playWidth / 2, Config.playHeight * 0.76, 22, pale);
+  if (game.phase !== "ready") panelText([`${game.score}`], Config.playWidth / 2, Config.playHeight - 34, 30, pale);
+  if (closeAge < 0.75) {
+    context.globalAlpha = Math.min(1, (0.75 - closeAge) / 0.25);
+    panelText([`Close! +${Config.closeGapPoints}`], Config.jellyX, closeY, 17, "rgba(158, 240, 230, 0.96)");
+    context.globalAlpha = 1;
   }
-  context.fillStyle = "#4a2145";
-  context.font = "600 22px system-ui, sans-serif";
+}
+
+function respond(event) {
+  if (event === "closeShave") { closeAge = 0; closeY = Math.min(game.jelly.y + 42, Config.playHeight - 90); }
+  if (event === "crash") {
+    isNewBest = game.score > best;
+    if (isNewBest) { best = game.score; storage?.setItem("bestScore", best); }
+  }
+}
+
+function panelText(lines, x, y, size, color) {
+  context.save();
+  context.translate(x, y);
+  context.scale(1, -1);
+  context.font = `600 ${size}px system-ui, sans-serif`;
   context.textAlign = "center";
-  context.fillText(text, 0, 0);
+  context.textBaseline = "middle";
+  const width = Math.max(...lines.map(line => context.measureText(line).width)) + 28;
+  const lineHeight = size * 1.3, height = lines.length * lineHeight + 14;
+  context.fillStyle = color;
+  context.beginPath();
+  context.roundRect(-width / 2, -height / 2, width, height, 12);
+  context.fill();
+  context.fillStyle = "#4a2145";
+  lines.forEach((line, index) => context.fillText(line, 0, (index - (lines.length - 1) / 2) * lineHeight));
   context.restore();
 }
 
 function frame(time) {
   const elapsed = lastTime === null ? 0 : (time - lastTime) / 1000;
   lastTime = time;
+  closeAge += elapsed;
   if (!paused) {
     leftover += Math.min(Math.max(elapsed, 0), Config.maxFrameTime);
-    while (leftover >= Config.timestep) { game.step(); leftover -= Config.timestep; }
+    while (leftover >= Config.timestep) { respond(game.step()); leftover -= Config.timestep; }
   }
   draw();
   requestAnimationFrame(frame);
