@@ -3,16 +3,33 @@ import SwiftUI
 
 /// Hosts the SpriteKit game inside SwiftUI.
 struct GameView: UIViewControllerRepresentable {
+    let model: GameModel
+    /// True while another screen is on top.
+    let isCovered: Bool
+
     func makeUIViewController(context: Context) -> GameViewController {
-        GameViewController()
+        GameViewController(model: model)
     }
 
-    func updateUIViewController(_ controller: GameViewController, context: Context) {}
+    func updateUIViewController(_ controller: GameViewController, context: Context) {
+        // The space bar works again after a menu closes.
+        if !isCovered { controller.becomeFirstResponder() }
+    }
 }
 
 /// Owns the game view and receives keyboard presses. Taps and trackpad clicks go to the scene.
 final class GameViewController: UIViewController {
-    private let scene = GameScene(size: CGSize(width: 360, height: 576))
+    private let scene: GameScene
+
+    init(model: GameModel) {
+        scene = GameScene(model: model)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("GameViewController is created in code")
+    }
 
     override var canBecomeFirstResponder: Bool { true }
 

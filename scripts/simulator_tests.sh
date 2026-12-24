@@ -21,13 +21,16 @@ create_simulator() {
   return 1
 }
 
-# Exports screenshots and gives them their readable names.
+# Exports screenshots as small JPEG files with readable names.
 save_screenshots() {
   local folder="$output/screenshots/$1"
   xcrun xcresulttool export attachments --path "$output/$1.xcresult" --output-path "$folder"
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$folder/manifest.json" |
     while IFS=$'\t' read -r file name; do
-      mv "$folder/$file" "$folder/$name"
+      # A failed test also saves text files.
+      [[ "$file" == *.txt ]] && continue
+      sips -Z 1400 -s format jpeg -s formatOptions 80 "$folder/$file" --out "$folder/${name%%_*}.jpg" >/dev/null
+      rm "$folder/$file"
     done
 }
 

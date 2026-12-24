@@ -18,7 +18,18 @@ final class ScreenshotTests: XCTestCase {
             app.launch()
             let game = app.descendants(matching: .any)["game"].firstMatch
             XCTAssertTrue(game.waitForExistence(timeout: 20))
-            saveScreenshot("\(name)-1-ready")
+            saveScreenshot("\(name)-1-home")
+
+            // The test devices have no Game Center account.
+            app.buttons["Leaderboard"].firstMatch.tap()
+            let done = app.buttons["Done"].firstMatch
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            let savedScores = NSPredicate(format: "label CONTAINS %@", "saved on this device")
+            let note = app.staticTexts.matching(savedScores).firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 30), app.debugDescription)
+            saveScreenshot("\(name)-5-signed-out")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
 
             for _ in 0..<4 { game.tap() }
             saveScreenshot("\(name)-2-playing")
@@ -29,11 +40,20 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
 
+            // Made-up entries that only exist in test builds.
+            app.launchArguments += ["-sampleLeaderboard", "YES"]
+            app.launch()
+            app.buttons["Leaderboard"].firstMatch.tap()
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            saveScreenshot("\(name)-6-leaderboard")
+            app.terminate()
+
             // A simulated player keeps swimming, so there are rocks and points to see.
             app.launchArguments += ["-autoplay", "YES"]
             app.launch()
             XCTAssertTrue(game.waitForExistence(timeout: 20))
-            for shot in 1...3 {
+            for shot in 1...2 {
                 Thread.sleep(forTimeInterval: 4)
                 saveScreenshot("\(name)-4-swimming-\(shot)")
             }
