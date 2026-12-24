@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moon Jelly: step 2 preview</title>
+<title>Moon Jelly preview</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -165,6 +165,221 @@ class Game {
 </script>
 
 <script>
+// A copy of the drawing in App/Art.swift and App/JellyNode.swift. Units match the rules, and y points up.
+const Palette = {
+  waterTop: "#ffe6c9", waterHigh: "#fec6a1", waterLow: "#f3927f", waterDeep: "#cf6a7c", sun: "#fff6e3",
+  farReef: "#f0a18c", midReef: "#de8180", nearReef: "#bf6176",
+  rock: "#48223f", rockShade: "#381830", rockLight: "#653257", turquoise: "#3fd0c4", paleTurquoise: "#a5f2e7", coral: "#f58d7d",
+  sandTop: "#a65a70", sandDeep: "#5f2b47", sandLine: "#c67a86", pebble: "#7c3c58",
+  walls: ["#b25a6e", "#944863", "#753654", "#572643"],
+  bellTop: "#8ff0e6", bellBottom: "#2fb3b6", bellLine: "#e6fffb", face: "#2d1330", cheek: "#ff9d92", tentacle: "#5fd9d2",
+  text: "#48223f", panel: "rgba(255, 240, 224, 0.95)", closePanel: "rgba(165, 242, 231, 0.97)",
+};
+const TILE = 480, TILE_WIDTH = TILE + 2, ROCK_PAD = 6, ROCK_ART_HEIGHT = 720, SAND_DEPTH = 150, SURFACE_HEIGHT = 120;
+
+// A tiny random generator that gives the same pictures in Swift and JavaScript.
+function artRandom(seed) {
+  return (low, high) => { seed = seed * 16807 % 2147483647; return low + (high - low) * seed / 2147483647; };
+}
+
+function picture(width, height, scale, draw) {
+  const image = document.createElement("canvas");
+  image.width = Math.ceil(width * scale); image.height = Math.ceil(height * scale);
+  const c = image.getContext("2d");
+  c.setTransform(image.width / width, 0, 0, -image.height / height, 0, image.height);
+  c.lineCap = c.lineJoin = "round";
+  draw(c);
+  return { image, width, height };
+}
+
+function drawBackground(c, bottom, top) {
+  const water = c.createLinearGradient(0, bottom, 0, top);
+  [["waterDeep", 0], ["waterLow", 0.3], ["waterHigh", 0.68], ["waterTop", 1]].forEach(([name, at]) => water.addColorStop(at, Palette[name]));
+  c.fillStyle = water; c.fillRect(0, bottom, Config.playWidth, top - bottom);
+  const x = 268, y = 316;
+  const glow = c.createRadialGradient(x, y, 0, x, y, 190);
+  glow.addColorStop(0, "rgba(255,246,227,0.75)"); glow.addColorStop(1, "rgba(255,246,227,0)");
+  c.fillStyle = glow; c.fillRect(0, bottom, Config.playWidth, top - bottom);
+  c.fillStyle = "rgba(255,246,227,0.09)";
+  for (const [a, b] of [[-0.95, -0.8], [-0.62, -0.42], [-0.2, -0.08], [0.16, 0.34]]) {
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(a) * 900, y - Math.cos(a) * 900); c.lineTo(x + Math.sin(b) * 900, y - Math.cos(b) * 900); c.fill();
+  }
+  c.fillStyle = Palette.sun; c.beginPath(); c.arc(x, y, 36, 0, Math.PI * 2); c.fill();
+}
+
+function line(c, points, width) {
+  c.lineWidth = width; c.beginPath(); c.moveTo(...points[0]); points.slice(1).forEach(p => c.lineTo(...p)); c.stroke();
+}
+function dot(c, x, y, radius) { c.beginPath(); c.arc(x, y, radius, 0, Math.PI * 2); c.fill(); }
+
+function drawBranch(c, x, y, length, angle, width, depth) {
+  const endX = x + Math.sin(angle) * length, endY = y + Math.cos(angle) * length;
+  line(c, [[x, y], [endX, endY]], width);
+  if (depth === 0) return;
+  for (const turn of [-0.5, 0.42]) drawBranch(c, endX, endY, length * 0.72, angle + turn, width * 0.74, depth - 1);
+}
+function drawTubes(c, x, y, size) {
+  [[-0.5, 0.6], [-0.16, 1], [0.2, 0.78], [0.5, 0.46]].forEach(([dx, h]) => line(c, [[x + dx * size * 0.7, y - 8], [x + dx * size, y + h * size]], size * 0.24));
+}
+function drawFan(c, x, y, size) {
+  for (let i = -4; i <= 4; i++) {
+    const angle = i * 0.2, length = size * (1.05 - Math.abs(i) * 0.05);
+    const endX = x + Math.sin(angle) * length, endY = y + Math.cos(angle) * length;
+    line(c, [[x, y - 6], [endX, endY]], size * 0.055);
+    dot(c, endX, endY, size * 0.075);
+  }
+}
+function drawMound(c, x, y, size) {
+  c.beginPath(); c.ellipse(x, y - 4, size * 0.8, size * 0.55, 0, 0, Math.PI * 2); c.fill();
+}
+
+// One strip of distant reef. Its ends match, so copies can sit side by side.
+function drawReef(c, seed, color, height, size, count) {
+  const random = artRandom(seed), first = random(0, 6), second = random(0, 6);
+  const ground = x => height + 12 * Math.sin(x / TILE * 4 * Math.PI + first) + 6 * Math.sin(x / TILE * 10 * Math.PI + second);
+  c.fillStyle = c.strokeStyle = color;
+  c.beginPath(); c.moveTo(0, 0);
+  for (let x = 0; x <= TILE_WIDTH + 6; x += 6) c.lineTo(x, ground(x));
+  c.lineTo(TILE_WIDTH + 6, 0); c.fill();
+  for (let i = 0; i < count; i++) {
+    const x = (i + random(0.2, 0.8)) * TILE / count, s = size * random(0.7, 1.15), kind = Math.floor(random(0, 4)), lean = random(-0.15, 0.15);
+    for (const shift of [-TILE, 0, TILE]) {
+      const y = ground(x);
+      if (kind === 0) drawBranch(c, x + shift, y - 4, s * 0.42, lean, s * 0.13, 3);
+      if (kind === 1) drawTubes(c, x + shift, y, s);
+      if (kind === 2) drawFan(c, x + shift, y, s);
+      if (kind === 3) drawMound(c, x + shift, y, s);
+    }
+  }
+}
+
+// A column whose top edge is the edge of the opening. The picture always covers the shape used for collisions.
+function drawRock(c, seed) {
+  const random = artRandom(seed), left = ROCK_PAD, right = ROCK_PAD + Config.rockWidth, top = ROCK_ART_HEIGHT - ROCK_PAD;
+  const side = (edge, direction) => {
+    const points = [];
+    for (let y = top - 6; y > -20; y -= 15) points.push([edge + direction * random(0.3, 4), y]);
+    return points;
+  };
+  const smooth = points => {
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [x, y] = points[i], [nextX, nextY] = points[i + 1];
+      c.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
+    }
+  };
+  const leftSide = side(left, -1), rightSide = side(right, 1).reverse();
+  c.save();
+  c.beginPath(); c.moveTo(left - 1, top - 4); smooth(leftSide); c.lineTo(right, 0); smooth(rightSide); c.lineTo(right + 1, top - 4); c.closePath();
+  c.fillStyle = Palette.rockShade; c.fill(); c.clip();
+  // Stacked stones, lit from the right by the sun.
+  let y = top + 4;
+  while (y > -20) {
+    const height = random(30, 58), x = left - random(2, 8), width = right + random(2, 8) - x;
+    c.fillStyle = Palette.rockLight; c.beginPath(); c.roundRect(x, y - height, width, height - 2, 13); c.fill();
+    c.fillStyle = Palette.rock; c.beginPath(); c.roundRect(x - 4, y - height - 3, width - random(3, 7), height - 2, 14); c.fill();
+    c.fillStyle = Palette.rockShade;
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(left + random(6, 46), y - random(10, height - 6), random(1.5, 4), random(1, 2.4), 0, 0, Math.PI * 2); c.fill(); }
+    y -= height;
+  }
+  c.restore();
+
+  for (let y = top - 40; y > 0; y -= random(62, 104)) {
+    const x = left + random(15, 41), isCoral = random(0, 1) < 0.35;
+    c.fillStyle = c.strokeStyle = isCoral ? Palette.coral : Palette.turquoise;
+    if (random(0, 1) < 0.5) drawBranch(c, x, y - 12, 8, random(-0.25, 0.25), 2.6, 2);
+    else for (const [dx, dy, radius] of [[0, 0, 3.4], [7, 4, 2.3], [2, 8, 1.8], [-6, 5, 1.6]]) dot(c, x + dx, y + dy, radius);
+  }
+
+  // The lip marks the edge of the opening. It reaches 3 units past the collision shape on every side.
+  c.fillStyle = Palette.rock; c.beginPath(); c.roundRect(left - 3, top - 15, Config.rockWidth + 6, 18, 8); c.fill();
+  c.save(); c.clip();
+  c.fillStyle = Palette.turquoise; c.beginPath(); c.moveTo(left - 4, top + 4); c.lineTo(left - 4, top - 4);
+  for (let x = left - 4; x < right + 4; x += 11) c.quadraticCurveTo(x + 5.5, top - random(7, 13), x + 11, top - 3);
+  c.lineTo(right + 6, top + 4); c.fill();
+  c.fillStyle = Palette.paleTurquoise; c.fillRect(left - 4, top + 0.6, Config.rockWidth + 8, 3);
+  c.restore();
+}
+
+function drawSand(c) {
+  const random = artRandom(77), top = SAND_DEPTH;
+  const edge = x => top - 2 + 1.4 * Math.sin(x / TILE * 12 * Math.PI) + 0.5 * Math.sin(x / TILE * 34 * Math.PI);
+  const ground = (offset) => { c.beginPath(); c.moveTo(0, 0); for (let x = 0; x <= TILE_WIDTH + 6; x += 4) c.lineTo(x, edge(x) - offset); c.lineTo(TILE_WIDTH + 6, 0); c.fill(); };
+  c.fillStyle = Palette.sandLine; ground(0);
+  const sand = c.createLinearGradient(0, top, 0, 0); sand.addColorStop(0, Palette.sandTop); sand.addColorStop(0.75, Palette.sandDeep);
+  c.fillStyle = sand; ground(3);
+  for (let i = 0; i < 46; i++) {
+    const x = random(10, TILE - 10), depth = random(9, 130), size = random(1.2, 4);
+    c.fillStyle = i % 9 === 0 ? Palette.coral : i % 7 === 0 ? Palette.turquoise : Palette.pebble;
+    c.beginPath(); c.ellipse(x, top - depth, size * 1.5, size, 0, 0, Math.PI * 2); c.fill();
+  }
+}
+
+// The water surface, which is as high as the jelly can go.
+function drawSurface(c) {
+  const edge = x => 3 + 1.6 * Math.sin(x / TILE * 14 * Math.PI) + 0.8 * Math.sin(x / TILE * 30 * Math.PI);
+  const trace = () => { for (let x = 0; x <= TILE_WIDTH + 6; x += 4) c.lineTo(x, edge(x)); };
+  c.fillStyle = "#fff0dc"; c.beginPath(); c.moveTo(0, SURFACE_HEIGHT); trace(); c.lineTo(TILE_WIDTH + 6, SURFACE_HEIGHT); c.fill();
+  c.strokeStyle = "rgba(255,250,238,0.95)"; c.lineWidth = 2; c.beginPath(); trace(); c.stroke();
+}
+
+// Reef wall beside the play area on wide screens. x is the distance from the play area.
+function drawWall(c, width, height) {
+  c.fillStyle = Palette.walls[0]; c.fillRect(0, 0, width, height);
+  [[14, 4], [46, 8], [104, 13]].forEach(([start, wave], index) => {
+    c.fillStyle = Palette.walls[index + 1]; c.beginPath(); c.moveTo(width + 20, 0);
+    for (let y = 0; y <= height + 6; y += 6) c.lineTo(start + wave * Math.sin(y / 38 + index * 2) + wave * 0.4 * Math.sin(y / 13 + index), y);
+    c.lineTo(width + 20, height + 6); c.fill();
+  });
+  const random = artRandom(31);
+  for (let y = 24; y < height; y += random(46, 84)) {
+    const x = random(26, Math.max(30, width - 14));
+    c.fillStyle = c.strokeStyle = random(0, 1) < 0.4 ? Palette.coral : Palette.turquoise;
+    if (random(0, 1) < 0.5) drawBranch(c, x, y, 11, random(-0.3, 0.3), 3.2, 2);
+    else for (const [dx, dy, radius] of [[0, 0, 4], [9, 5, 2.7], [2, 10, 2]]) dot(c, x + dx, y + dy, radius);
+  }
+}
+
+function bellPath(c) {
+  c.beginPath(); c.moveTo(-16, -8);
+  c.bezierCurveTo(-18, 6, -10, 17, 0, 17); c.bezierCurveTo(10, 17, 18, 6, 16, -8);
+  c.quadraticCurveTo(15.5, -13, 11, -13.5); c.quadraticCurveTo(8, -11.5, 5, -14); c.quadraticCurveTo(0, -15.5, -5, -14);
+  c.quadraticCurveTo(-8, -11.5, -11, -13.5); c.quadraticCurveTo(-15.5, -13, -16, -8); c.closePath();
+}
+
+function drawJelly(c, x, y, velocity, time, sincePulse, crashed) {
+  c.save(); c.translate(x, y); c.lineCap = "round";
+  const lift = velocity / Config.maxFallSpeed;
+  c.rotate(crashed ? -0.35 : lift * 0.16);
+  const squeeze = Math.exp(-sincePulse * 9) * Math.cos(sincePulse * 18) * 0.16;
+  c.strokeStyle = crashed ? "#a9c3c6" : Palette.tentacle; c.lineWidth = 2.6;
+  [-10, -3.5, 3.5, 10].forEach((root, index) => {
+    const length = (index % 3 === 0 ? 20 : 27) + lift * 6, spread = 1 - lift * 0.3;
+    c.beginPath(); c.moveTo(root * (1 - squeeze), -11);
+    for (let i = 1; i <= 8; i++) {
+      const s = i / 8;
+      c.lineTo(root * (1 + (spread - 1) * s) * (1 - squeeze) - s * s * 9 + Math.sin(time * 5 + index * 0.9 - s * 4) * 3 * s, -11 - s * length);
+    }
+    c.stroke();
+  });
+  c.scale(1 - squeeze, 1 + squeeze);
+  const bell = c.createLinearGradient(0, 17, 0, -14);
+  bell.addColorStop(0, crashed ? "#dfeceb" : Palette.bellTop); bell.addColorStop(1, crashed ? "#8eaab0" : Palette.bellBottom);
+  bellPath(c); c.fillStyle = bell; c.fill(); c.strokeStyle = Palette.bellLine; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = "rgba(255,255,255,0.55)"; c.beginPath(); c.ellipse(-6, 9.5, 4.2, 2.2, 0.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = Palette.cheek; dot(c, -4.5, -5, 2.2); dot(c, 11.5, -5, 2.2);
+  c.strokeStyle = c.fillStyle = Palette.face; c.lineWidth = 1.6;
+  for (const eye of [-1, 8]) {
+    if (crashed) { line(c, [[eye - 2, 1.5], [eye + 2, -2.5]], 1.6); line(c, [[eye - 2, -2.5], [eye + 2, 1.5]], 1.6); }
+    else { dot(c, eye, 0, 2.5); c.fillStyle = "#fff"; dot(c, eye + 0.8, 0.9, 0.9); c.fillStyle = Palette.face; }
+  }
+  c.lineWidth = 1.5; c.beginPath();
+  if (crashed) c.arc(3.5, -7, 1.6, 0, Math.PI * 2); else c.arc(3.5, -4, 2.6, Math.PI * 1.1, Math.PI * 1.9);
+  c.stroke();
+  c.restore();
+}
+</script>
+
+<script>
 const canvas = document.getElementById("game");
 const context = canvas.getContext("2d");
 const stage = document.getElementById("stage");
@@ -174,6 +389,7 @@ const game = new Game();
 let storage = null;
 try { storage = window.localStorage; } catch {}
 let best = Number(storage?.getItem("bestScore")) || 0, isNewBest = false, closeAge = Infinity, closeY = 0;
+let distance = 0, seconds = 0, sincePulse = 9, bubbles = [];
 let leftover = 0, lastTime = null, paused = false, screenSize = { width: 440, height: 956 };
 
 function resize() {
@@ -189,9 +405,42 @@ function resize() {
 
 function input() {
   if (paused) { paused = false; leftover = 0; }
+  const couldPlay = game.phase !== "over" || game.canRestart;
   game.pulse();
+  if (!couldPlay) return;
+  sincePulse = 0;
+  for (const dx of [-7, 1, 6]) bubbles.push({ x: Config.jellyX + dx, y: game.jelly.y, age: 0, rise: 10 + Math.random() * 40, size: 1.5 + Math.random() * 2 });
 }
 function pause() { if (game.phase === "running") paused = true; }
+
+let art = null, artKey = "";
+function prepareArt(scale, bottom, top, side) {
+  const key = [scale, bottom, top, side].join();
+  if (key === artKey) return;
+  artKey = key;
+  const reef = (...options) => picture(TILE_WIDTH, 200, scale, c => drawReef(c, ...options));
+  art = {
+    background: picture(Config.playWidth, top - bottom, scale, c => { c.translate(0, -bottom); drawBackground(c, bottom, top); }),
+    reefs: [reef(5, Palette.farReef, 92, 46, 7), reef(12, Palette.midReef, 66, 44, 7), reef(29, Palette.nearReef, 42, 32, 8)],
+    rocks: [3, 8, 21].map(seed => picture(Config.rockWidth + ROCK_PAD * 2, ROCK_ART_HEIGHT, scale, c => drawRock(c, seed))),
+    sand: picture(TILE_WIDTH, SAND_DEPTH + 2, scale, drawSand),
+    surface: picture(TILE_WIDTH, SURFACE_HEIGHT, scale, drawSurface),
+    wall: side > 0.5 ? picture(side + 2, top - bottom, scale, c => drawWall(c, side + 2, top - bottom)) : null,
+  };
+}
+
+function place(item, x, y, flipX = false, flipY = false) {
+  context.save();
+  context.translate(x + (flipX ? item.width : 0), y + (flipY ? 0 : item.height));
+  context.scale(flipX ? -1 : 1, flipY ? 1 : -1);
+  context.drawImage(item.image, 0, 0, item.width, item.height);
+  context.restore();
+}
+function placeTiles(item, scrolled, y) {
+  const start = -(scrolled % TILE);
+  place(item, start, y);
+  if (start + TILE < Config.playWidth) place(item, start + TILE, y);
+}
 
 function draw() {
   const { width, height } = screenSize;
@@ -200,42 +449,46 @@ function draw() {
   const pixels = canvas.width / width * scale;
   // Flip the canvas so y points up, as it does in the rules.
   context.setTransform(pixels, 0, 0, -pixels, side * pixels, (above + Config.playHeight) * pixels);
-  const rect = (color, x, y, w, h) => { context.fillStyle = color; context.fillRect(x, y, w, h); };
+  prepareArt(pixels, -above - 2, Config.playHeight + above + 2, side);
 
   const blend = game.phase === "running" ? leftover / Config.timestep : 1;
-  rect("#faa88c", -side, -above, Config.playWidth + side * 2, Config.playHeight + above * 2);
-  rect("#fcc2a6", 0, Config.playHeight, Config.playWidth, above);
-  const offset = game.reef.speed * Config.timestep * (1 - blend);
-  for (const rock of game.reef.rocks) {
-    rect("#4a2145", rock.left + offset, 0, Config.rockWidth, rock.gapBottom);
-    rect("#4a2145", rock.left + offset, rock.gapTop, Config.rockWidth, Config.playHeight + above - rock.gapTop);
+  const behind = game.reef.speed * Config.timestep * (1 - blend), scrolled = Math.max(0, distance - behind);
+  place(art.background, 0, -above - 2);
+  art.reefs.forEach((reef, index) => placeTiles(reef, scrolled * [0.12, 0.28, 0.5][index], 0));
+  context.lineWidth = 1;
+  for (let i = 0; i < 7; i++) {
+    const rise = (seconds * (18 + i * 4) + i * 97) % 600, x = ((i * 83 - scrolled * 0.35) % 380 + 380) % 380 - 10 + Math.sin(seconds + i) * 4;
+    context.strokeStyle = "rgba(255,250,238,0.6)"; context.beginPath(); context.arc(x, rise, 2 + i % 3 * 1.3, 0, Math.PI * 2); context.stroke();
   }
-  // Two extra units hide thin edges caused by rounding.
-  const bottom = -above - 2, fullHeight = Config.playHeight + above * 2 + 4;
-  rect("#9e5c66", 0, bottom, Config.playWidth, Config.floorHeight - bottom);
-
-  context.beginPath();
-  context.arc(Config.jellyX, game.previousY + (game.jelly.y - game.previousY) * blend, Config.jellyRadius + 2, 0, Math.PI * 2);
-  context.fillStyle = game.phase === "over" ? "#9eb3b8" : "#40c7c2";
-  context.fill();
-  context.lineWidth = 1.5;
-  context.strokeStyle = "#fff";
-  context.stroke();
-
-  rect("#cc7573", -side - 2, bottom, side + 2, fullHeight);
-  rect("#cc7573", Config.playWidth, bottom, side + 2, fullHeight);
+  placeTiles(art.surface, scrolled * 0.2, Config.playHeight - 3);
+  for (const rock of game.reef.rocks) {
+    const picture = art.rocks[rock.number % 3], x = rock.left + behind - ROCK_PAD, flip = rock.number % 2 === 1;
+    place(picture, x, rock.gapBottom - ROCK_ART_HEIGHT + ROCK_PAD, flip);
+    place(picture, x, rock.gapTop - ROCK_PAD, !flip, true);
+  }
+  placeTiles(art.sand, scrolled, Config.floorHeight + 2.5 - SAND_DEPTH);
+  for (const bubble of bubbles) {
+    context.strokeStyle = `rgba(255,250,238,${0.9 * (1 - bubble.age / 0.8)})`; context.lineWidth = 1.2;
+    context.beginPath(); context.arc(bubble.x - bubble.age * 70, bubble.y - 14 + bubble.age * bubble.rise, bubble.size, 0, Math.PI * 2); context.stroke();
+  }
+  drawJelly(context, Config.jellyX, game.previousY + (game.jelly.y - game.previousY) * blend, game.jelly.velocity, seconds, sincePulse, game.phase === "over");
+  if (art.wall) { place(art.wall, -side - 2, -above - 2, true); place(art.wall, Config.playWidth, -above - 2); }
 
   const lines = paused ? ["Paused", "Tap to continue"] : {
     ready: best > 0 ? [`Best ${best}`, "Tap to swim"] : ["Tap to swim"],
     running: [],
     over: [isNewBest ? "New best!" : `Best ${best}`, "Tap to play again"],
   }[game.phase];
-  const pale = "rgba(255, 237, 222, 0.94)";
-  if (lines.length) panelText(lines, Config.playWidth / 2, Config.playHeight * 0.76, 22, pale);
-  if (game.phase !== "ready") panelText([`${game.score}`], Config.playWidth / 2, Config.playHeight - 34, 30, pale);
+  if (lines.length) panelText(lines, Config.playWidth / 2, Config.playHeight * 0.76, 22, Palette.panel);
+  if (game.phase !== "ready") {
+    context.save(); context.translate(Config.playWidth / 2, Config.playHeight - 36); context.scale(1, -1);
+    context.font = "800 44px 'Segoe UI', system-ui, sans-serif"; context.textAlign = "center"; context.textBaseline = "middle"; context.lineJoin = "round";
+    context.strokeStyle = Palette.text; context.lineWidth = 7; context.strokeText(game.score, 0, 0);
+    context.fillStyle = "#fff6e3"; context.fillText(game.score, 0, 0); context.restore();
+  }
   if (closeAge < 0.75) {
     context.globalAlpha = Math.min(1, (0.75 - closeAge) / 0.25);
-    panelText([`Close! +${Config.closeGapPoints}`], Config.jellyX, closeY, 17, "rgba(158, 240, 230, 0.96)");
+    panelText([`Close! +${Config.closeGapPoints}`], Config.jellyX, closeY, 17, Palette.closePanel);
     context.globalAlpha = 1;
   }
 }
@@ -261,7 +514,7 @@ function panelText(lines, x, y, size, color) {
   context.beginPath();
   context.roundRect(-width / 2, -height / 2, width, height, 12);
   context.fill();
-  context.fillStyle = "#4a2145";
+  context.fillStyle = Palette.text;
   lines.forEach((line, index) => context.fillText(line, 0, (index - (lines.length - 1) / 2) * lineHeight));
   context.restore();
 }
@@ -271,8 +524,13 @@ function frame(time) {
   lastTime = time;
   closeAge += elapsed;
   if (!paused) {
+    const passed = Math.min(elapsed, Config.maxFrameTime);
+    seconds += passed; sincePulse += passed;
+    if (game.phase === "ready") distance += passed * 20;
+    bubbles.forEach(bubble => { bubble.age += passed; });
+    bubbles = bubbles.filter(bubble => bubble.age < 0.8);
     leftover += Math.min(Math.max(elapsed, 0), Config.maxFrameTime);
-    while (leftover >= Config.timestep) { respond(game.step()); leftover -= Config.timestep; }
+    while (leftover >= Config.timestep) { if (game.phase === "running") distance += game.reef.speed * Config.timestep; respond(game.step()); leftover -= Config.timestep; }
   }
   draw();
   requestAnimationFrame(frame);

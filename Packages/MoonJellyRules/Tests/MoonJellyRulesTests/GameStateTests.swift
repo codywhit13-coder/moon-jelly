@@ -57,13 +57,13 @@ final class GameStateTests: XCTestCase {
         game.pulse()
         for _ in 0..<600 where game.phase == .running { game.step() }
         let crashed = game
-        game.pulse()
+        XCTAssertFalse(game.pulse())
         XCTAssertEqual(game, crashed, "A tap right after the crash is ignored.")
 
         let wait = Int((Config.restartDelay / Config.timestep).rounded(.up)) + 1
         for _ in 0..<wait { game.step() }
         XCTAssertTrue(game.canRestart)
-        game.pulse()
+        XCTAssertTrue(game.pulse())
         XCTAssertEqual(game.phase, .running)
         XCTAssertEqual(game.score, 0)
         XCTAssertEqual(game.jelly.y, Jelly.startY)

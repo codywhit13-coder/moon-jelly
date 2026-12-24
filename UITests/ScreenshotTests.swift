@@ -28,6 +28,16 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-3-crashed")
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
+
+            // A simulated player keeps swimming, so there are rocks and points to see.
+            app.launchArguments += ["-autoplay", "YES"]
+            app.launch()
+            XCTAssertTrue(game.waitForExistence(timeout: 20))
+            for shot in 1...3 {
+                Thread.sleep(forTimeInterval: 4)
+                saveScreenshot("\(name)-4-swimming-\(shot)")
+            }
+            app.terminate()
         }
     }
 

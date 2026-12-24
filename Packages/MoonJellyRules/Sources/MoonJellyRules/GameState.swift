@@ -34,13 +34,16 @@ public struct GameState: Equatable, Sendable {
     }
 
     /// The only thing a player can do. It also starts the first run and restarts after a crash.
-    public mutating func pulse() {
+    /// Returns false for a tap that comes too soon after a crash.
+    @discardableResult
+    public mutating func pulse() -> Bool {
         if phase == .over {
-            guard canRestart else { return }
+            guard canRestart else { return false }
             self = GameState(reef: reef.next())
         }
         phase = .running
         jelly.pulse()
+        return true
     }
 
     /// Advances the game by exactly one fixed timestep.
