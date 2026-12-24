@@ -26,6 +26,10 @@ final class GameModel {
     private(set) var isVibrationOn: Bool
     let gameCenter = GameCenter()
 
+    /// Set by the game, so the menus can control it.
+    @ObservationIgnored var pauseRun: () -> Void = {}
+    @ObservationIgnored var goHome: () -> Void = {}
+
     private let bestScores = BestScoreStore()
     private let settings = PlayerSettings()
 

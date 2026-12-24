@@ -38,6 +38,14 @@ final class ScreenshotTests: XCTestCase {
             Thread.sleep(forTimeInterval: 3)
             saveScreenshot("\(name)-3-crashed")
             XCTAssertEqual(app.state, .runningForeground)
+
+            // Settings and Home can be reached after a run.
+            app.buttons["Settings"].firstMatch.tap()
+            XCTAssertTrue(app.switches["Sound"].firstMatch.waitForExistence(timeout: 10))
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            app.buttons["Home"].firstMatch.tap()
+            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
             app.terminate()
 
             // Made-up entries that only exist in test builds. This score unlocks every color but the last.
@@ -88,6 +96,18 @@ final class ScreenshotTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 4)
                 saveScreenshot("\(name)-4-swimming-\(shot)")
             }
+
+            // And in the middle of a run.
+            app.buttons["Pause"].firstMatch.tap()
+            XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: 10))
+            saveScreenshot("\(name)-11-paused")
+            app.buttons["Settings"].firstMatch.tap()
+            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(text("Paused", in: app).exists)
+            app.buttons["Home"].firstMatch.tap()
+            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
             app.terminate()
 
             // Swims to 10 points and sinks, which earns the second rank.
@@ -95,11 +115,15 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = ["-bestScore", "3", "-autoplay", "10"]
             app.launch()
             XCTAssertTrue(
-                app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "New rank: Ripple"))
-                    .firstMatch.waitForExistence(timeout: 120), app.debugDescription)
+                text("New rank: Ripple", in: app).waitForExistence(timeout: 120), app.debugDescription)
             saveScreenshot("\(name)-10-new-rank")
             app.terminate()
         }
+    }
+
+    @MainActor
+    private func text(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     @MainActor

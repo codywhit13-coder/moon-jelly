@@ -71,6 +71,24 @@ final class GameStateTests: XCTestCase {
         XCTAssertNotEqual(game.reef, crashed.reef)
     }
 
+    func testReturningToTheStartWaitsForATap() {
+        var game = GameState(seed: 4)
+        game.pulse()
+        for _ in 0..<60 { game.step() }
+        XCTAssertEqual(game.phase, .running)
+        let oldRocks = game.reef.rocks.map(\.gapCenter)
+
+        game.returnToStart()
+        XCTAssertEqual(game.phase, .ready)
+        XCTAssertEqual(game.score, 0)
+        XCTAssertEqual(game.stepsPlayed, 0)
+        XCTAssertEqual(game.jelly, Jelly())
+        XCTAssertNotEqual(game.reef.rocks.map(\.gapCenter), oldRocks)
+        let waiting = game
+        for _ in 0..<60 { game.step() }
+        XCTAssertEqual(game, waiting)
+    }
+
     func testScoreMatchesHowCloseEachGapWas() throws {
         var closeShaves = 0
         var ordinary = 0

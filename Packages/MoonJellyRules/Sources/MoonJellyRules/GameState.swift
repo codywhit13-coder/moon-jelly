@@ -57,6 +57,11 @@ public struct GameState: Equatable, Sendable {
         return true
     }
 
+    /// Leaves this run. The next one waits for a tap, with new rocks.
+    public mutating func returnToStart() {
+        self = GameState(reef: reef.next())
+    }
+
     /// Advances the game by exactly one fixed timestep.
     @discardableResult
     public mutating func step() -> GameEvent? {

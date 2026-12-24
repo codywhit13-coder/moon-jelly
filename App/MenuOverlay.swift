@@ -22,12 +22,19 @@ struct MenuOverlay: View {
     private func menu(unit: Double) -> some View {
         switch model.screen {
         case .playing:
-            EmptyView()
+            VStack {
+                HStack {
+                    pauseButton(unit: unit)
+                    Spacer()
+                }
+                Spacer()
+            }
+            .padding(6 * unit)
         case .paused:
             layOut(unit: unit) {
                 panel(["Paused", "Tap to continue"], unit: unit)
             } buttons: {
-                EmptyView()
+                homeAndSettings(unit: unit)
             }
         case .home:
             layOut(unit: unit) {
@@ -53,9 +60,12 @@ struct MenuOverlay: View {
                             .compactMap { $0 }.joined(separator: ". "))
                     .accessibilityHint("Tap outside the buttons to play again")
             } buttons: {
-                HStack(spacing: 10 * unit) {
-                    button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
-                    button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
+                VStack(spacing: 10 * unit) {
+                    HStack(spacing: 10 * unit) {
+                        button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
+                        button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
+                    }
+                    homeAndSettings(unit: unit)
                 }
             }
         }
@@ -116,12 +126,40 @@ struct MenuOverlay: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func homeAndSettings(unit: Double) -> some View {
+        HStack(spacing: 10 * unit) {
+            button("Home", icon: "house.fill", unit: unit) { model.goHome() }
+            button("Settings", icon: "gearshape.fill", opens: .settings, unit: unit)
+        }
+    }
+
+    /// Small and see-through, so it never hides a rock.
+    private func pauseButton(unit: Double) -> some View {
+        Button {
+            model.pauseRun()
+        } label: {
+            Image(systemName: "pause.fill")
+                .font(font(16, unit: unit, weight: .bold))
+                .foregroundStyle(Color(uiColor: Palette.sun))
+                .frame(width: 32 * unit, height: 32 * unit)
+                .background(Color(uiColor: Palette.text).opacity(0.55), in: .circle)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Pause")
+    }
+
     private func button(
         _ title: String, icon: String, opens sheet: GameModel.Sheet, unit: Double
     ) -> some View {
-        Button {
-            model.sheet = sheet
-        } label: {
+        button(title, icon: icon, unit: unit) { model.sheet = sheet }
+    }
+
+    private func button(
+        _ title: String, icon: String, unit: Double, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             Label(title, systemImage: icon)
                 .font(font(17, unit: unit, weight: .bold))
                 .lineLimit(1)

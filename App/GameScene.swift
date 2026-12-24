@@ -37,6 +37,8 @@ final class GameScene: SKScene {
         scaleMode = .resizeFill
         backgroundColor = Palette.waterLow
         buildWorld()
+        model.pauseRun = { [weak self] in self?.pauseRun() }
+        model.goHome = { [weak self] in self?.goHome() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(updateMotion),
             name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
@@ -75,6 +77,19 @@ final class GameScene: SKScene {
         guard game.phase == .running else { return }
         isRunPaused = true
         world.isPaused = true
+        #if DEBUG
+            autoplayScore = 0
+        #endif
+    }
+
+    /// Leaving a run early still counts its score.
+    private func goHome() {
+        if game.phase == .running { model.finish(game.result(date: .now)) }
+        game.returnToStart()
+        isRunPaused = false
+        world.isPaused = false
+        clock.reset()
+        timeSincePulse = 10
     }
 
     // MARK: Frame loop
@@ -141,8 +156,8 @@ final class GameScene: SKScene {
     }
 
     #if DEBUG
-        /// A simulated player for screenshots. `-autoplay 10` swims until it has 10 points, then sinks.
-        private let autoplayScore = UserDefaults.standard.integer(forKey: "autoplay")
+        /// A simulated player for screenshots. `-autoplay 10` swims until it has 10 points or is paused.
+        private var autoplayScore = UserDefaults.standard.integer(forKey: "autoplay")
 
         private func autoplay() {
             guard game.score < autoplayScore, let rock = game.reef.nextRock else { return }
