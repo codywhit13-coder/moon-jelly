@@ -5,7 +5,7 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
-# A newer push replaces a build that is still running, to save paid Mac minutes.
+# A newer push replaces a build that is still running, to free its Macs.
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
@@ -14,8 +14,9 @@ permissions:
   contents: read
 
 jobs:
+  # The rules use no Apple frameworks, so they need no Mac and rarely wait for a machine.
   rules:
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
