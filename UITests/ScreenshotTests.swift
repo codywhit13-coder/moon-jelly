@@ -44,6 +44,12 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(app.switches["Sound"].firstMatch.waitForExistence(timeout: 10))
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            // The button does the same as a tap on the water.
+            let playAgain = app.buttons["Play again"].firstMatch
+            playAgain.tap()
+            XCTAssertTrue(playAgain.waitForNonExistence(timeout: 5))
+            // With no more taps the jelly sinks again.
+            XCTAssertTrue(playAgain.waitForExistence(timeout: 10))
             app.buttons["Home"].firstMatch.tap()
             XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
             app.terminate()
@@ -58,7 +64,7 @@ final class ScreenshotTests: XCTestCase {
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 10))
 
-            app.buttons["Ranks"].firstMatch.tap()
+            app.buttons["ranks"].firstMatch.tap()
             XCTAssertTrue(done.waitForExistence(timeout: 10))
             let tide = rankButton("Tide", in: app)
             tide.tap()

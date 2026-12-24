@@ -2,6 +2,7 @@ import MoonJellyRules
 import SwiftUI
 
 /// The home, paused and game-over menus. Taps outside the buttons reach the game underneath.
+/// `preview/style.css` has the same sizes.
 struct MenuOverlay: View {
     let model: GameModel
     /// Follows the player's preferred text size.
@@ -12,6 +13,7 @@ struct MenuOverlay: View {
             let layout = PlayAreaLayout(
                 screenWidth: screen.size.width, screenHeight: screen.size.height)
             menu(unit: layout.scale)
+                .foregroundStyle(Color(uiColor: Palette.ink))
                 .frame(width: Config.playWidth * layout.scale, height: Config.playHeight * layout.scale)
                 .position(x: screen.size.width / 2, y: screen.size.height / 2)
         }
@@ -21,162 +23,269 @@ struct MenuOverlay: View {
     @ViewBuilder
     private func menu(unit: Double) -> some View {
         switch model.screen {
-        case .playing:
-            VStack {
-                HStack {
-                    pauseButton(unit: unit)
-                    Spacer()
-                }
+        case .playing: playing(unit: unit)
+        case .paused: paused(unit: unit)
+        case .home: home(unit: unit)
+        case .gameOver: gameOver(unit: unit)
+        }
+    }
+
+    // MARK: Screens
+
+    private func home(unit: Double) -> some View {
+        VStack(spacing: 0) {
+            Image(uiImage: Art.image("title"))
+                .resizable()
+                .scaledToFit()
+                .frame(width: 330 * unit)
+                .padding(.top, 12 * unit)
+                .allowsHitTesting(false)
+                .accessibilityLabel("Moon Jelly")
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            OutlinedText(text: "Tap to swim", size: 27 * unit, outline: 7 * unit)
+                .allowsHitTesting(false)
+                .padding(.bottom, 14 * unit)
+            rankButton(unit: unit)
+            HStack(spacing: 8 * unit) {
+                button("Leaderboard", opens: .leaderboard, unit: unit)
+                button("Settings", opens: .settings, unit: unit)
+            }
+            .padding(.top, 8 * unit)
+        }
+        .padding(.horizontal, 24 * unit)
+        .padding(.bottom, 56 * unit)
+    }
+
+    private func playing(unit: Double) -> some View {
+        VStack {
+            HStack {
+                pauseButton(unit: unit)
                 Spacer()
             }
-            .padding(6 * unit)
-        case .paused:
-            layOut(unit: unit) {
-                panel(["Paused", "Tap to continue"], unit: unit)
-            } buttons: {
-                homeAndSettings(unit: unit)
-            }
-        case .home:
-            layOut(unit: unit) {
-                Text("Moon Jelly")
-                    .font(font(46, unit: unit, weight: .heavy))
-                    .foregroundStyle(Color(uiColor: Palette.text))
-                    .accessibilityAddTraits(.isHeader)
-                panel([homeText, targetText, "Tap to swim"], unit: unit)
-            } buttons: {
-                VStack(spacing: 10 * unit) {
-                    button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
-                    HStack(spacing: 10 * unit) {
-                        button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
-                        button("Settings", icon: "gearshape.fill", opens: .settings, unit: unit)
-                    }
-                }
-            }
-        case .gameOver:
-            layOut(unit: unit) {
-                panel([resultText, rankText, targetText, "Tap to play again"], unit: unit)
-                    .accessibilityLabel(
-                        ["Score \(model.score)", resultText, rankText, targetText]
-                            .compactMap { $0 }.joined(separator: ". "))
-                    .accessibilityHint("Tap outside the buttons to play again")
-            } buttons: {
-                VStack(spacing: 10 * unit) {
-                    HStack(spacing: 10 * unit) {
-                        button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
-                        button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
-                    }
-                    homeAndSettings(unit: unit)
-                }
-            }
-        }
-    }
-
-    private var bestText: String? {
-        model.best > 0 ? "Best \(model.best)" : nil
-    }
-
-    private var homeText: String? {
-        bestText.map { "\(Rank.earned(by: model.best).name) · \($0)" }
-    }
-
-    private var resultText: String? {
-        model.isNewBest ? "New best!" : bestText
-    }
-
-    private var rankText: String? {
-        model.newRank.map { "New rank: \($0.name)" }
-    }
-
-    private var targetText: String? {
-        model.target.map { "Next: \($0.text)" }
-    }
-
-    // MARK: Pieces
-
-    private func layOut(
-        unit: Double, @ViewBuilder text: () -> some View,
-        @ViewBuilder buttons: () -> some View
-    ) -> some View {
-        VStack(spacing: 10 * unit) {
-            VStack(spacing: 10 * unit, content: text)
-                .allowsHitTesting(false)
             Spacer()
-            buttons()
         }
-        .padding(.top, 84 * unit)
-        .padding(.bottom, 74 * unit)
+        .padding(8 * unit)
     }
 
-    /// The last line is the largest, because it says what to do.
-    private func panel(_ lines: [String?], unit: Double) -> some View {
-        let shown = lines.compactMap { $0 }
-        return VStack(spacing: 4 * unit) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, line in
-                Text(line)
-                    .font(font(index == shown.count - 1 ? 22 : 18, unit: unit, weight: .bold))
+    /// The middle stays clear, so the player can see where the jelly is before swimming on.
+    private func paused(unit: Double) -> some View {
+        VStack(spacing: 8 * unit) {
+            Text("Paused")
+                .font(font(30, unit: unit))
+                .padding(.bottom, 4 * unit)
+                .frame(width: 180 * unit, height: 66 * unit)
+                .background { Plaque(picture: "panel", unit: unit, corner: 22) }
+                .allowsHitTesting(false)
+                .padding(.top, 92 * unit)
+            Spacer(minLength: 0)
+            mainButton("Keep swimming", unit: unit)
+            HStack(spacing: 8 * unit) {
+                button("Home", unit: unit) { model.goHome() }
+                button("Settings", opens: .settings, unit: unit)
             }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .foregroundStyle(Color(uiColor: Palette.text))
-        .padding(.horizontal, 18 * unit)
-        .padding(.vertical, 11 * unit)
-        .background(Color(uiColor: Palette.panel), in: .rect(cornerRadius: 16 * unit))
-        .padding(.horizontal, 16 * unit)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 24 * unit)
+        .padding(.bottom, 56 * unit)
     }
 
-    private func homeAndSettings(unit: Double) -> some View {
-        HStack(spacing: 10 * unit) {
-            button("Home", icon: "house.fill", unit: unit) { model.goHome() }
-            button("Settings", icon: "gearshape.fill", opens: .settings, unit: unit)
+    private func gameOver(unit: Double) -> some View {
+        VStack(spacing: 8 * unit) {
+            ResultCard(model: model, unit: unit, textSize: min(textSize, 1.25))
+                .allowsHitTesting(false)
+                .padding(.top, 76 * unit)
+                .padding(.bottom, 4 * unit)
+            mainButton("Play again", unit: unit)
+            HStack(spacing: 8 * unit) {
+                button("Leaderboard", opens: .leaderboard, unit: unit)
+                button("Ranks", opens: .ranks, unit: unit)
+            }
+            HStack(spacing: 8 * unit) {
+                button("Home", unit: unit) { model.goHome() }
+                button("Settings", opens: .settings, unit: unit)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 24 * unit)
     }
 
-    /// Small and see-through, so it never hides a rock.
+    // MARK: Buttons
+
+    /// Shows the player's rank and opens the list of ranks.
+    private func rankButton(unit: Double) -> some View {
+        let rank = Rank.earned(by: model.best)
+        let details = [
+            model.best > 0 ? "Best \(model.best)" : nil, model.target.map { "Next: \($0.text)" },
+        ].compactMap { $0 }.joined(separator: ". ")
+        return Button {
+            model.sheet = .ranks
+        } label: {
+            HStack(spacing: 10 * unit) {
+                Image(uiImage: Art.image(rank.seal))
+                    .resizable()
+                    .frame(width: 48 * unit, height: 48 * unit)
+                VStack(alignment: .leading, spacing: 1 * unit) {
+                    Text(rank.name).font(font(20, unit: unit))
+                    Text(details).font(font(14, unit: unit))
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 12 * unit)
+            .padding(.trailing, 10 * unit)
+            .frame(height: 55 * unit)
+        }
+        .buttonStyle(PlaqueButtonStyle(unit: unit))
+        .accessibilityLabel("Ranks. \(rank.name). \(details)")
+        .accessibilityIdentifier("ranks")
+    }
+
+    /// Does the same as a tap on the water.
+    private func mainButton(_ title: String, unit: Double) -> some View {
+        Button {
+            model.play()
+        } label: {
+            label(title, size: 22, height: 48, unit: unit)
+        }
+        .buttonStyle(PlaqueButtonStyle(kind: .main, unit: unit))
+    }
+
+    private func button(_ title: String, opens sheet: GameModel.Sheet, unit: Double) -> some View {
+        button(title, unit: unit) { model.sheet = sheet }
+    }
+
+    private func button(_ title: String, unit: Double, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label(title, size: 17, height: 40, unit: unit)
+        }
+        .buttonStyle(PlaqueButtonStyle(unit: unit))
+    }
+
+    private func label(_ title: String, size: Double, height: Double, unit: Double) -> some View {
+        Text(title)
+            .font(font(size, unit: unit))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 10 * unit)
+            .frame(maxWidth: .infinity)
+            .frame(height: height * unit)
+    }
+
     private func pauseButton(unit: Double) -> some View {
         Button {
             model.pauseRun()
         } label: {
-            Image(systemName: "pause.fill")
-                .font(font(16, unit: unit, weight: .bold))
-                .foregroundStyle(Color(uiColor: Palette.sun))
-                .frame(width: 32 * unit, height: 32 * unit)
-                .background(Color(uiColor: Palette.text).opacity(0.55), in: .circle)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
+            HStack(spacing: 4 * unit) {
+                ForEach(0..<2, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1.5 * unit)
+                        .frame(width: 5 * unit, height: 15 * unit)
+                }
+            }
+            .frame(width: 38 * unit, height: 32 * unit)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlaqueButtonStyle(unit: unit, corner: 14))
+        .frame(minWidth: 44, minHeight: 44)
         .accessibilityLabel("Pause")
     }
 
-    private func button(
-        _ title: String, icon: String, opens sheet: GameModel.Sheet, unit: Double
-    ) -> some View {
-        button(title, icon: icon, unit: unit) { model.sheet = sheet }
+    private func font(_ size: Double, unit: Double) -> Font {
+        .custom(Lettering.fontName, fixedSize: size * unit * min(textSize, 1.25))
     }
+}
 
-    private func button(
-        _ title: String, icon: String, unit: Double, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(font(17, unit: unit, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(Color(uiColor: Palette.sun))
-                .padding(.horizontal, 16 * unit)
-                .frame(minHeight: max(44, 44 * unit))
-                .background(Color(uiColor: Palette.text), in: .capsule)
-                // Keeps the edge visible in front of a rock.
-                .overlay {
-                    Capsule().strokeBorder(Color(uiColor: Palette.sun).opacity(0.7), lineWidth: 1.5 * unit)
-                }
+/// The score of the last run, stamped with the rank it reached.
+private struct ResultCard: View {
+    let model: GameModel
+    let unit: Double
+    let textSize: Double
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @State private var hasLanded = false
+    @State private var isStamped = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            OutlinedText(
+                text: "\(model.score)", size: 68 * unit, color: Palette.coral, outline: 11 * unit
+            )
+            .frame(height: 70 * unit)
+            Text(result)
+                .font(font(20))
+                .foregroundStyle(
+                    Color(uiColor: model.newRank != nil || model.isNewBest ? Palette.rose : Palette.ink))
+                .padding(.top, 5 * unit)
+            if let target = model.target {
+                meter(progress: Double(model.best) / Double(max(1, target.score)))
+                    .padding(.top, 9 * unit)
+                    .padding(.bottom, 5 * unit)
+                Text("Next: \(target.text)")
+                    .font(font(16))
+            }
         }
-        .buttonStyle(.plain)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.top, 38 * unit)
+        .padding(.bottom, 24 * unit)
+        .padding(.horizontal, 18 * unit)
+        .frame(width: 272 * unit)
+        .background { Plaque(picture: "panel", unit: unit, corner: 22) }
+        .overlay(alignment: .top) {
+            Image(uiImage: Art.image(Rank.earned(by: model.score).seal))
+                .resizable()
+                .frame(width: 92 * unit, height: 92 * unit)
+                .scaleEffect(isStamped ? 1 : 1.9)
+                .rotationEffect(.degrees(isStamped ? 0 : -14))
+                .opacity(isStamped ? 1 : 0)
+                .offset(y: -46 * unit)
+        }
+        .rotationEffect(.degrees(hasLanded ? 0 : -2))
+        .offset(y: hasLanded ? 0 : -60 * unit)
+        .opacity(hasLanded ? 1 : 0)
+        .onAppear(perform: enter)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            ["Score \(model.score)", result, model.target.map { "Next: \($0.text)" }]
+                .compactMap { $0 }.joined(separator: ". "))
+        .accessibilityAddTraits(.isStaticText)
     }
 
-    private func font(_ size: Double, unit: Double, weight: Font.Weight) -> Font {
-        .system(size: size * unit * min(textSize, 1.25), weight: weight, design: .rounded)
+    private func enter() {
+        guard !isCalm else {
+            hasLanded = true
+            isStamped = true
+            return
+        }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) { hasLanded = true }
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.6).delay(0.24)) { isStamped = true }
     }
+
+    private var result: String {
+        if let rank = model.newRank { return "New rank: \(rank.name)" }
+        return model.isNewBest ? "New best!" : "Best \(model.best)"
+    }
+
+    /// How close the best score is to the next target.
+    private func meter(progress: Double) -> some View {
+        GeometryReader { area in
+            RoundedRectangle(cornerRadius: 5 * unit)
+                .fill(Color(uiColor: Palette.turquoise))
+                .overlay(alignment: .top) {
+                    Color(uiColor: Palette.paleTurquoise).frame(height: 2 * unit)
+                }
+                .clipShape(.rect(cornerRadius: 5 * unit))
+                .frame(width: max(9 * unit, Double(area.size.width) * min(1, progress)))
+        }
+        .padding(3 * unit)
+        .frame(height: 15 * unit)
+        .background(Color(uiColor: Palette.ink), in: .rect(cornerRadius: 8 * unit))
+    }
+
+    private func font(_ size: Double) -> Font {
+        .custom(Lettering.fontName, fixedSize: size * unit * textSize)
+    }
+}
+
+extension Rank {
+    /// The picture of this rank's seal.
+    var seal: String { "seal-\(name.lowercased())" }
 }

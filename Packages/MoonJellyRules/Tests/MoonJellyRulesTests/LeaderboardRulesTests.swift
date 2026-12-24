@@ -28,6 +28,8 @@ final class LeaderboardRulesTests: XCTestCase {
             Rival(name: "Bo", score: 40), Rival(name: "Ana", score: 32), Rival(name: "Cy", score: 0),
         ]
         XCTAssertEqual(NextTarget.choose(score: 0, rivals: rivals)?.text, "Ana at 32")
+        XCTAssertEqual(NextTarget.choose(score: 0, rivals: rivals)?.score, 32)
+        XCTAssertEqual(NextTarget.choose(score: 12, rivals: [])?.score, 25)
         XCTAssertEqual(NextTarget.choose(score: 32, rivals: rivals)?.text, "Ana at 32")
         XCTAssertEqual(NextTarget.choose(score: 33, rivals: rivals)?.text, "Bo at 40")
         XCTAssertEqual(NextTarget.choose(score: 41, rivals: rivals)?.text, "Tide at 50")

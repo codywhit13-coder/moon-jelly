@@ -1,58 +1,21 @@
 import SpriteKit
 
-/// Text on a pale rounded panel, so it stays readable in front of rocks.
-final class PanelLabel: SKNode {
-    private let label = SKLabelNode()
-    private let panel = SKShapeNode()
-    private let fontSize: Double
-    private var text = ""
-
-    init(fontSize: Double, panelColor: UIColor) {
-        self.fontSize = fontSize
-        super.init()
-        label.numberOfLines = 0
-        label.horizontalAlignmentMode = .center
-        label.verticalAlignmentMode = .center
-        label.zPosition = 0.5
-        panel.fillColor = panelColor
-        panel.strokeColor = .clear
-        isHidden = true
-        addChild(panel)
-        addChild(label)
-    }
-
-    @available(*, unavailable)
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("PanelLabel is created in code")
-    }
-
-    /// Empty text hides the panel.
-    func show(_ newText: String) {
-        isHidden = newText.isEmpty
-        guard !newText.isEmpty, text != newText else { return }
-        text = newText
-        label.attributedText = roundedText(newText, size: fontSize, weight: .bold, color: Palette.text)
-        let area = label.frame.insetBy(dx: -16, dy: -10)
-        panel.path = CGPath(roundedRect: area, cornerWidth: 14, cornerHeight: 14, transform: nil)
-    }
-}
-
-/// Outlined text that is readable over water and rock without hiding what is behind it.
+/// Outlined text inside the game.
 final class OutlinedLabel: SKNode {
-    private let outline = SKLabelNode()
-    private let front = SKLabelNode()
+    /// Pixels per unit. Set when the window size is known.
+    var sharpness = 3.0 {
+        didSet { if sharpness != oldValue { redraw() } }
+    }
+    private let sprite = SKSpriteNode()
     private let fontSize: Double
+    private let ink: UIColor
     private var text = ""
 
-    init(fontSize: Double) {
+    init(fontSize: Double, color: UIColor = Palette.paper) {
         self.fontSize = fontSize
+        ink = color
         super.init()
-        for label in [outline, front] {
-            label.horizontalAlignmentMode = .center
-            label.verticalAlignmentMode = .center
-            addChild(label)
-        }
-        front.zPosition = 0.5
+        addChild(sprite)
     }
 
     @available(*, unavailable)
@@ -63,28 +26,42 @@ final class OutlinedLabel: SKNode {
     func show(_ newText: String) {
         guard text != newText else { return }
         text = newText
-        outline.attributedText = roundedText(
-            text, size: fontSize, weight: .heavy, color: Palette.text, outline: 16)
-        front.attributedText = roundedText(text, size: fontSize, weight: .heavy, color: Palette.sun)
+        redraw()
     }
-}
 
-/// `outline` thickens the letters by a percentage of their size.
-@MainActor
-private func roundedText(
-    _ text: String, size: Double, weight: UIFont.Weight, color: UIColor, outline: Double = 0
-) -> NSAttributedString {
-    let system = UIFont.systemFont(ofSize: size, weight: weight)
-    let descriptor = system.fontDescriptor.withDesign(.rounded) ?? system.fontDescriptor
-    let centered = NSMutableParagraphStyle()
-    centered.alignment = .center
-    return NSAttributedString(
-        string: text,
-        attributes: [
-            .font: UIFont(descriptor: descriptor, size: size),
-            .foregroundColor: color,
-            .strokeColor: color,
-            .strokeWidth: -outline,
-            .paragraphStyle: centered,
-        ])
+    private func redraw() {
+        guard !text.isEmpty else { return }
+        let path = Lettering.path(text, size: fontSize)
+        let outline = fontSize * 0.24 + 1
+        let area = path.boundingBox
+        // Centered on the same point as the path, so the text does not move as it changes.
+        let half = CGSize(
+            width: max(abs(area.minX), abs(area.maxX)) + outline,
+            height: max(abs(area.minY), abs(area.maxY)) + outline)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = sharpness
+        format.preferredRange = .standard
+        let size = CGSize(width: half.width * 2, height: half.height * 2)
+        sprite.size = size
+        sprite.texture = SKTexture(
+            image: UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+                let context = renderer.cgContext
+                context.translateBy(x: half.width, y: half.height)
+                context.scaleBy(x: 1, y: -1)
+                context.setLineJoin(.round)
+                context.setLineWidth(outline)
+                context.setStrokeColor(Palette.ink.cgColor)
+                // A little lower the second time, like a print with some weight to it.
+                for drop in [0, -fontSize * 0.05] {
+                    var shift = CGAffineTransform(translationX: 0, y: drop)
+                    if let shifted = path.copy(using: &shift) {
+                        context.addPath(shifted)
+                        context.strokePath()
+                    }
+                }
+                context.setFillColor(ink.cgColor)
+                context.addPath(path)
+                context.fillPath()
+            })
+    }
 }

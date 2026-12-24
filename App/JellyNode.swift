@@ -1,27 +1,53 @@
 import MoonJellyRules
 import SpriteKit
 
-/// The jelly: a bell with a face, and tentacles that trail behind it.
+/// The jelly: three drawings for each pulse, and thin tentacles that trail behind.
 final class JellyNode: SKNode {
-    private static let pictureSize = 44.0
+    /// What the jelly is doing. Only for animation.
+    struct Motion {
+        var velocity = 0.0
+        var time = 0.0
+        var sincePulse = 10.0
+        /// Nil unless the run has ended.
+        var sinceCrash: Double?
+        var isWaiting = true
+        var isCalm = false
 
-    private let bell = SKSpriteNode()
+        /// Upward speed from -1 to about 1.
+        var lift: Double { velocity / Config.maxFallSpeed }
+        /// While it waits, the jelly pulses by itself.
+        var sinceSqueeze: Double {
+            guard !isCalm else { return 10 }
+            return isWaiting ? min(sincePulse, time.truncatingRemainder(dividingBy: 1.9)) : sincePulse
+        }
+    }
+
+    private let body = SKSpriteNode()
+    private let tentacleEdges = SKShapeNode()
     private let tentacles = SKShapeNode()
     private var color = JellyColor.turquoise
     private var scale = 1.0
-    private var happyPicture: SKTexture?
+    private var poses: [SKTexture] = []
     private var crashedPicture: SKTexture?
+    private var tilt = 0.0
+    /// How far the jelly has sunk since the crash.
+    private var fall = 0.0
 
     override init() {
         super.init()
-        bell.size = CGSize(width: Self.pictureSize, height: Self.pictureSize)
-        bell.zPosition = 0.2
-        tentacles.lineWidth = 2.6
-        tentacles.lineCap = .round
-        tentacles.lineJoin = .round
-        tentacles.fillColor = .clear
-        addChild(tentacles)
-        addChild(bell)
+        body.size = CGSize(width: Art.jellySize, height: Art.jellySize)
+        body.anchorPoint = CGPoint(x: 0.5, y: Art.jellyCenter / Art.jellySize)
+        body.zPosition = 0.3
+        tentacles.zPosition = 0.1
+        tentacleEdges.strokeColor = Palette.ink
+        for (node, width) in [(tentacleEdges, 4.4), (tentacles, 1.7)] {
+            node.lineWidth = width
+            node.lineCap = .round
+            node.lineJoin = .round
+            node.fillColor = .clear
+            addChild(node)
+        }
+        addChild(body)
     }
 
     @available(*, unavailable)
@@ -31,126 +57,96 @@ final class JellyNode: SKNode {
 
     func drawPictures(scale: Double) {
         self.scale = scale
-        happyPicture = Self.bellPicture(JellySkin(color), scale: scale)
-        crashedPicture = Self.bellPicture(.crashed, hasCrashed: true, scale: scale)
+        crashedPicture = picture("jelly-crashed")
+        drawPoses()
     }
 
     func wear(_ newColor: JellyColor) {
         guard color != newColor else { return }
         color = newColor
-        happyPicture = Self.bellPicture(JellySkin(color), scale: scale)
+        drawPoses()
     }
 
-    /// With `isCalm`, the jelly does not squash or sway.
-    func update(velocity: Double, time: Double, sincePulse: Double, hasCrashed: Bool, isCalm: Bool) {
-        let lift = velocity / Config.maxFallSpeed
-        zRotation = hasCrashed ? -0.35 : lift * 0.16
+    private func drawPoses() {
+        poses = (1...3).map { picture("jelly-\(color.rawValue)-\($0)") }
+    }
 
-        // A pulse squeezes the bell, then it springs back.
-        let squeeze = isCalm ? 0 : exp(-sincePulse * 9) * cos(sincePulse * 18) * 0.16
-        bell.xScale = 1 - squeeze
-        bell.yScale = 1 + squeeze
-        bell.texture = hasCrashed ? crashedPicture : happyPicture
+    private func picture(_ name: String) -> SKTexture {
+        Art.texture(name, width: Art.jellySize, height: Art.jellySize, scale: scale)
+    }
 
-        tentacles.strokeColor = (hasCrashed ? JellySkin.crashed : JellySkin(color)).tentacle
-        tentacles.path = Self.tentaclePath(lift: lift, time: isCalm ? 0 : time, narrowing: 1 - squeeze)
+    // MARK: Animation
+
+    /// `room` is the distance from the jelly's center to where it comes to rest on the sea floor.
+    func advance(by passed: Double, motion: Motion, room: Double) {
+        let target: Double
+        let rate: Double
+        if let sinceCrash = motion.sinceCrash {
+            target = 1.15
+            rate = 7
+            if sinceCrash > 0.16 {
+                fall = min(fall + 380 * min(1, (sinceCrash - 0.16) * 2.6) * passed, max(0, room))
+            }
+        } else {
+            fall = 0
+            let lift = motion.lift
+            if motion.isCalm {
+                target = 0
+            } else if motion.isWaiting {
+                target = 0.1
+            } else {
+                target = lift > 0 ? lift * Juice.riseTilt : -pow(-lift, 1.3) * Juice.diveTilt
+            }
+            // Nose up at once after a pulse, then a slow lean into the dive.
+            rate = target > tilt ? Juice.riseRate : Juice.diveRate
+        }
+        tilt += (target - tilt) * (1 - exp(-passed * rate))
+    }
+
+    /// `y` is where the rules say the jelly is.
+    func show(_ motion: Motion, y: Double) {
+        let bob = motion.isWaiting && !motion.isCalm ? 5 * sin(motion.time * 3.3) : 0
+        var knock = 0.0
+        let squash: Double
+        if let sinceCrash = motion.sinceCrash {
+            knock = motion.isCalm ? 0 : 12 * (1 - exp(-sinceCrash * 14))
+            squash = motion.isCalm ? 0 : -0.2 * exp(-sinceCrash * 12)
+        } else {
+            let since = motion.sinceSqueeze
+            squash = exp(-since * 9) * cos(since * 18) * 0.13
+        }
+        position = CGPoint(x: Config.jellyX - knock, y: y + bob - fall)
+        zRotation = tilt
+        body.xScale = 1 - squash
+        body.yScale = 1 + squash
+
+        let hasCrashed = motion.sinceCrash != nil
+        if hasCrashed {
+            body.texture = crashedPicture
+        } else if poses.count == 3 {
+            let since = motion.sinceSqueeze
+            body.texture = poses[since < Juice.squeezeTime ? 1 : since < Juice.glideTime ? 2 : 0]
+        }
+        tentacles.strokeColor = hasCrashed ? Palette.crashedTentacle : Palette.tentacle(color)
+        let path = Self.tentaclePath(
+            lift: motion.lift, time: motion.isCalm ? 0 : motion.time, narrowing: 1 - squash)
+        tentacleEdges.path = path
+        tentacles.path = path
     }
 
     private static func tentaclePath(lift: Double, time: Double, narrowing: Double) -> CGPath {
         let path = CGMutablePath()
-        for (index, root) in [-10, -3.5, 3.5, 10].enumerated() {
-            let length = (index.isMultiple(of: 3) ? 20 : 27) + lift * 6
-            path.move(to: CGPoint(x: root * narrowing, y: -11))
+        for (index, root) in [-12, -4.6, 4.6, 12].enumerated() {
+            let length = (index.isMultiple(of: 3) ? 26 : 33) + lift * 7
+            path.move(to: CGPoint(x: root * narrowing, y: -9))
             for step in 1...8 {
                 let along = Double(step) / 8
-                let spread = root * (1 - lift * 0.3 * along) * narrowing
-                let trail = along * along * 9
-                let sway = sin(time * 5 + Double(index) * 0.9 - along * 4) * 3 * along
-                path.addLine(to: CGPoint(x: spread - trail + sway, y: -11 - along * length))
+                let spread = root * (1 - lift * 0.35 * along) * narrowing
+                let trail = along * along * 11
+                let sway = sin(time * 5.5 + Double(index) * 0.9 - along * 4) * 3.4 * along
+                path.addLine(to: CGPoint(x: spread - trail + sway, y: -9 - along * length))
             }
         }
-        return path
-    }
-
-    // MARK: Pictures
-
-    /// The whole jelly in every color, for the ranks screen.
-    static let portraits: [JellyColor: UIImage] = Dictionary(
-        uniqueKeysWithValues: JellyColor.allCases.map { ($0, portrait(JellySkin($0))) })
-
-    private static func portrait(_ skin: JellySkin) -> UIImage {
-        Pen.image(width: pictureSize, height: 64, scale: 5) { pen in
-            pen.context.translateBy(x: pictureSize / 2, y: 45)
-            pen.stroke(skin.tentacle, width: 2.6) {
-                $0.addPath(tentaclePath(lift: 0, time: 0, narrowing: 1))
-            }
-            drawBell(skin, hasCrashed: false, pen: pen)
-        }
-    }
-
-    private static func bellPicture(
-        _ skin: JellySkin, hasCrashed: Bool = false, scale: Double
-    ) -> SKTexture {
-        Pen.picture(width: pictureSize, height: pictureSize, scale: scale) { pen in
-            pen.context.translateBy(x: pictureSize / 2, y: pictureSize / 2)
-            drawBell(skin, hasCrashed: hasCrashed, pen: pen)
-        }
-    }
-
-    private static func drawBell(_ skin: JellySkin, hasCrashed: Bool, pen: Pen) {
-        let outline = bellOutline()
-        pen.clipped(to: outline) {
-            pen.verticalGradient([(skin.bellTop, 0), (skin.bellBottom, 1)], from: 17, to: -14)
-        }
-        pen.stroke(skin.line, width: 1.4) { $0.addPath(outline) }
-
-        let tilt = CGAffineTransform(translationX: -6, y: 9.5).rotated(by: 0.6)
-        pen.fill(UIColor.white.withAlphaComponent(0.55)) { path in
-            path.addEllipse(in: CGRect(x: -4.2, y: -2.2, width: 8.4, height: 4.4), transform: tilt)
-        }
-        pen.dot(Palette.cheek, x: -4.5, y: -5, radius: 2.2)
-        pen.dot(Palette.cheek, x: 11.5, y: -5, radius: 2.2)
-        for eye in [-1.0, 8.0] {
-            if hasCrashed {
-                pen.line(
-                    Palette.face, from: CGPoint(x: eye - 2, y: 1.5), to: CGPoint(x: eye + 2, y: -2.5),
-                    width: 1.6)
-                pen.line(
-                    Palette.face, from: CGPoint(x: eye - 2, y: -2.5), to: CGPoint(x: eye + 2, y: 1.5),
-                    width: 1.6)
-            } else {
-                pen.dot(Palette.face, x: eye, y: 0, radius: 2.5)
-                pen.dot(.white, x: eye + 0.8, y: 0.9, radius: 0.9)
-            }
-        }
-        pen.stroke(Palette.face, width: 1.5) { path in
-            if hasCrashed {
-                path.addEllipse(in: CGRect(x: 1.9, y: -8.6, width: 3.2, height: 3.2))
-            } else {
-                path.addArc(
-                    center: CGPoint(x: 3.5, y: -4), radius: 2.6, startAngle: 1.1 * .pi,
-                    endAngle: 1.9 * .pi, clockwise: false)
-            }
-        }
-    }
-
-    /// Always covers the collision circle.
-    private static func bellOutline() -> CGPath {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: -16, y: -8))
-        path.addCurve(
-            to: CGPoint(x: 0, y: 17), control1: CGPoint(x: -18, y: 6), control2: CGPoint(x: -10, y: 17))
-        path.addCurve(
-            to: CGPoint(x: 16, y: -8), control1: CGPoint(x: 10, y: 17), control2: CGPoint(x: 18, y: 6))
-        let edge: [(end: CGPoint, control: CGPoint)] = [
-            (CGPoint(x: 11, y: -13.5), CGPoint(x: 15.5, y: -13)),
-            (CGPoint(x: 5, y: -14), CGPoint(x: 8, y: -11.5)),
-            (CGPoint(x: -5, y: -14), CGPoint(x: 0, y: -15.5)),
-            (CGPoint(x: -11, y: -13.5), CGPoint(x: -8, y: -11.5)),
-            (CGPoint(x: -16, y: -8), CGPoint(x: -15.5, y: -13)),
-        ]
-        for curve in edge { path.addQuadCurve(to: curve.end, control: curve.control) }
-        path.closeSubpath()
         return path
     }
 }

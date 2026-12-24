@@ -21,6 +21,14 @@ public enum NextTarget: Equatable, Sendable {
         return Rank.next(after: score).map { .rank($0) }
     }
 
+    /// The score to reach.
+    public var score: Int {
+        switch self {
+        case .player(let rival): rival.score
+        case .rank(let rank): rank.score
+        }
+    }
+
     /// For example "Ana at 32".
     public var text: String {
         switch self {

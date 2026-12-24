@@ -10,30 +10,40 @@ struct MenuSheet<Content: View>: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(uiColor: Palette.panel))
+                .background(Color(uiColor: Palette.paper))
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title)
+                            .font(.print(24, relativeTo: .title2))
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
+                            .font(.print(17))
                     }
                 }
         }
-        .fontDesign(.rounded)
-        .foregroundStyle(Color(uiColor: Palette.text))
-        .tint(Color(uiColor: Palette.text))
+        .font(.print(17))
+        .foregroundStyle(Color(uiColor: Palette.ink))
+        .tint(Color(uiColor: Palette.ink))
         // The colors are chosen for a light background.
         .preferredColorScheme(.light)
     }
 }
 
 extension View {
-    /// The rounded background behind each row of a menu.
+    /// One row of a list. The highlighted row stands out like a printed label.
     func menuRow(isHighlighted: Bool = false) -> some View {
         padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(
-                Color(uiColor: isHighlighted ? Palette.paleTurquoise : Palette.waterTop),
-                in: .rect(cornerRadius: 12))
+            .padding(.vertical, 9)
+            .background {
+                if isHighlighted {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(uiColor: Palette.paleTurquoise))
+                        .strokeBorder(Color(uiColor: Palette.ink), lineWidth: 2.5)
+                }
+            }
     }
 }

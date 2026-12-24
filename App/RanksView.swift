@@ -8,7 +8,7 @@ struct RanksView: View {
     var body: some View {
         MenuSheet(title: "Ranks") {
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 2) {
                     Text("Reach a score to earn its rank and color. Tap a color to wear it.")
                         .multilineTextAlignment(.center)
                         .padding(.vertical, 8)
@@ -29,17 +29,17 @@ struct RanksView: View {
             model.wear(rank.color)
         } label: {
             HStack(spacing: 14) {
-                portrait(of: rank.color)
-                    .grayscale(isEarned ? 0 : 1)
-                    .opacity(isEarned ? 1 : 0.45)
+                picture(rank.seal, isEarned: isEarned)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(rank.name).font(.headline)
-                    Text(rank == .drifter ? "Where everyone starts" : "Score \(rank.score)")
-                        .font(.subheadline)
+                    Text(rank.name).font(.print(20, relativeTo: .headline))
+                    Text(rank == .drifter ? "Your first rank" : "Score \(rank.score)")
+                        .font(.print(15, relativeTo: .subheadline))
                 }
                 Spacer()
+                picture("jelly-\(rank.color.rawValue)-1", isEarned: isEarned)
                 Image(systemName: isWorn ? "checkmark.circle.fill" : isEarned ? "circle" : "lock.fill")
-                    .font(.title3)
+                    .font(.title3.bold())
+                    .frame(width: 28)
             }
             .menuRow(isHighlighted: isWorn)
         }
@@ -51,14 +51,12 @@ struct RanksView: View {
         .accessibilityAddTraits(isWorn ? .isSelected : [])
     }
 
-    @ViewBuilder
-    private func portrait(of color: JellyColor) -> some View {
-        if let picture = JellyNode.portraits[color] {
-            Image(uiImage: picture)
-                .resizable()
-                .scaledToFit()
-                .frame(height: 58)
-        }
+    private func picture(_ name: String, isEarned: Bool) -> some View {
+        Image(uiImage: Art.image(name))
+            .resizable()
+            .frame(width: 56, height: 56)
+            .grayscale(isEarned ? 0 : 1)
+            .opacity(isEarned ? 1 : 0.5)
     }
 }
 

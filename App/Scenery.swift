@@ -3,49 +3,60 @@ import SpriteKit
 
 /// Water, distant reef, sea floor and the walls beside the play area.
 final class Scenery: SKNode {
-    /// How much of the rocks' speed each distant layer moves at, from far to near.
-    private static let reefSpeeds = [0.12, 0.28, 0.5]
-    private static let surfaceSpeed = 0.2
-    private static let bubbleSpeed = 0.35
-
-    private let background = SKSpriteNode()
-    private let reefs = [Strip(z: 1), Strip(z: 1.5), Strip(z: 2)]
-    private let bubbles = (0..<7).map { _ in SKSpriteNode() }
+    private let water = SKSpriteNode()
+    private let far = Strip(z: 1)
+    private let mid = Strip(z: 2)
+    private let bubbles = (0..<6).map { _ in SKSpriteNode() }
     private let surface = Strip(z: 3)
     private let sand = Strip(z: 6)
     /// Plain color past the ends of the pictures, for unusually tall windows.
-    private let sky = SKSpriteNode(color: Palette.surface, size: .zero)
-    private let deepSand = SKSpriteNode(color: Palette.sandDeep, size: .zero)
+    private let sky = SKSpriteNode(color: Palette.sky, size: .zero)
+    private let deepSand = SKSpriteNode(color: Palette.deepSand, size: .zero)
     /// These cover rocks outside the play area, so a wider screen never shows more of what is coming.
-    private let leftWall = SKSpriteNode(color: Palette.walls[1], size: .zero)
-    /// Flips the left wall, so both sides share one picture.
-    private let mirror = SKNode()
-    private let rightWall = SKSpriteNode(color: Palette.walls[1], size: .zero)
+    private let walls = [SKSpriteNode(), SKSpriteNode()]
+    /// Plain color past the walls, for unusually wide windows.
+    private let deepWalls = [
+        SKSpriteNode(color: Palette.deepWall, size: .zero), SKSpriteNode(color: Palette.deepWall, size: .zero),
+    ]
 
     override init() {
         super.init()
-        let layers: [(SKSpriteNode, CGFloat)] = [
-            (background, 0), (sky, 3.5), (deepSand, 6.5), (rightWall, 10),
-        ]
-        for (node, z) in layers {
+        for (node, z) in [(water, 0), (sky, 0.5), (deepSand, 6.5)] as [(SKSpriteNode, CGFloat)] {
             node.anchorPoint = .zero
             node.zPosition = z
             addChild(node)
         }
-        leftWall.anchorPoint = .zero
-        mirror.xScale = -1
-        mirror.zPosition = 10
-        mirror.addChild(leftWall)
-        addChild(mirror)
+        water.position = CGPoint(x: 0, y: Art.waterBottom)
+        water.size = CGSize(width: Config.playWidth, height: Art.waterHeight)
+
+        // The left side is a mirror image of the right.
+        for (index, isLeft) in [true, false].enumerated() {
+            let side = SKNode()
+            side.xScale = isLeft ? -1 : 1
+            side.position.x = isLeft ? 0 : Config.playWidth
+            side.zPosition = 10
+            for node in [walls[index], deepWalls[index]] {
+                node.anchorPoint = .zero
+                side.addChild(node)
+            }
+            walls[index].position.y = Art.waterBottom
+            walls[index].size = CGSize(width: Art.wallWidth, height: Art.waterHeight)
+            deepWalls[index].position = CGPoint(x: Art.wallWidth - 1, y: Art.waterBottom)
+            deepWalls[index].zPosition = 0.1
+            addChild(side)
+        }
+
         for (index, bubble) in bubbles.enumerated() {
-            let size = 4 + Double(index % 3) * 2.6
+            let size = 5 + Double(index % 3) * 3
             bubble.size = CGSize(width: size, height: size)
             bubble.alpha = 0.6
             bubble.zPosition = 2.5
             addChild(bubble)
         }
-        for strip in reefs + [surface, sand] { addChild(strip) }
-        surface.position.y = Config.playHeight - 3
+        for strip in [far, mid, surface, sand] { addChild(strip) }
+        far.position.y = 26
+        mid.position.y = 14
+        surface.position.y = Config.playHeight - 12
         sand.position.y = Config.floorHeight + 2.5 - Art.sandDepth
     }
 
@@ -54,41 +65,32 @@ final class Scenery: SKNode {
         fatalError("Scenery is created in code")
     }
 
-    /// Fits everything to the screen. Two extra units hide thin edges caused by rounding.
+    /// Fits everything to the screen, with some extra for when it shakes.
     func layOut(sideMargin: Double, verticalMargin: Double) {
-        let bottom = -verticalMargin - 2
-        let height = Config.playHeight + verticalMargin * 2 + 4
-        background.position = CGPoint(x: 0, y: bottom)
-        background.size = CGSize(width: Config.playWidth, height: height)
-
-        let skyBottom = Config.playHeight - 3 + Art.surfaceHeight - 1
+        let top = Config.playHeight + verticalMargin + 12
+        let skyBottom = Art.waterBottom + Art.waterHeight - 1
         sky.position = CGPoint(x: 0, y: skyBottom)
-        sky.size = CGSize(width: Config.playWidth, height: max(0, bottom + height - skyBottom))
+        sky.size = CGSize(width: Config.playWidth, height: max(0, top - skyBottom))
         let sandBottom = sand.position.y + 1
-        deepSand.position = CGPoint(x: 0, y: min(bottom, sandBottom))
-        deepSand.size = CGSize(width: Config.playWidth, height: max(0, sandBottom - bottom))
-
-        let wallWidth = max(sideMargin, 0) + 2
-        rightWall.position = CGPoint(x: Config.playWidth, y: bottom)
-        rightWall.size = CGSize(width: wallWidth, height: height)
-        leftWall.position = CGPoint(x: 0, y: bottom)
-        leftWall.size = rightWall.size
+        let bottom = min(sandBottom, -verticalMargin - 12)
+        deepSand.position = CGPoint(x: 0, y: bottom)
+        deepSand.size = CGSize(width: Config.playWidth, height: sandBottom - bottom)
+        for wall in deepWalls {
+            wall.size = CGSize(width: max(0, sideMargin + 12 - Art.wallWidth), height: Art.waterHeight)
+        }
     }
 
     func drawPictures(scale: Double) {
-        let bottom = background.position.y
-        background.texture = Art.background(
-            bottom: bottom, top: bottom + background.size.height, scale: scale)
-        for (strip, picture) in zip(reefs, Art.reefs(scale: scale)) {
-            strip.show(picture, height: Art.reefHeight)
-        }
-        surface.show(Art.surface(scale: scale), height: Art.surfaceHeight)
-        sand.show(Art.sand(scale: scale), height: Art.sandDepth)
-        let bubble = Art.bubble(scale: scale)
+        water.texture = Art.texture(
+            "water", width: Config.playWidth, height: Art.waterHeight, scale: scale)
+        far.show("far", height: Art.farHeight, scale: scale)
+        mid.show("mid", height: Art.midHeight, scale: scale)
+        surface.show("surface", height: Art.surfaceHeight, scale: scale)
+        sand.show("sand", height: Art.sandDepth, scale: scale)
+        let bubble = Art.texture("bubble", width: 12, height: 12, scale: scale)
         for node in bubbles { node.texture = bubble }
-        let wall = Art.wall(width: rightWall.size.width, height: rightWall.size.height, scale: scale)
-        leftWall.texture = wall
-        rightWall.texture = wall
+        let wall = Art.texture("wall", width: Art.wallWidth, height: Art.waterHeight, scale: scale)
+        for node in walls { node.texture = wall }
     }
 
     /// `distance` is how far the rocks have moved in total. With `isCalm`, only the sea floor moves.
@@ -96,13 +98,14 @@ final class Scenery: SKNode {
         sand.scroll(to: distance)
         for bubble in bubbles { bubble.isHidden = isCalm }
         guard !isCalm else { return }
-        for (strip, speed) in zip(reefs, Self.reefSpeeds) { strip.scroll(to: distance * speed) }
-        surface.scroll(to: distance * Self.surfaceSpeed)
+        far.scroll(to: distance * Juice.farSpeed)
+        mid.scroll(to: distance * Juice.midSpeed)
+        surface.scroll(to: distance * Juice.surfaceSpeed)
 
         for (index, bubble) in bubbles.enumerated() {
             let number = Double(index)
-            let rise = time * (18 + number * 4) + number * 97
-            let travelled = distance * Self.bubbleSpeed - number * 83
+            let rise = time * (16 + number * 4) + number * 97
+            let travelled = distance * Juice.bubbleSpeed - number * 83
             let x = 370 - (travelled + 380 * 1000).truncatingRemainder(dividingBy: 380)
             bubble.position = CGPoint(
                 x: x + sin(time + number) * 4, y: rise.truncatingRemainder(dividingBy: 600))
@@ -130,7 +133,8 @@ private final class Strip: SKNode {
         fatalError("Strip is created in code")
     }
 
-    func show(_ picture: SKTexture, height: Double) {
+    func show(_ name: String, height: Double, scale: Double) {
+        let picture = Art.texture(name, width: Art.tileWidth, height: height, scale: scale)
         for copy in copies {
             copy.texture = picture
             copy.size = CGSize(width: Art.tileWidth, height: height)

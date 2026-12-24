@@ -27,6 +27,7 @@ final class GameModel {
     let gameCenter = GameCenter()
 
     /// Set by the game, so the menus can control it.
+    @ObservationIgnored var play: () -> Void = {}
     @ObservationIgnored var pauseRun: () -> Void = {}
     @ObservationIgnored var goHome: () -> Void = {}
 

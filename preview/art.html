@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moon Jelly art</title>
+<style>
+  @font-face { font-family: "Potta One"; src: url("/assets/ui/PottaOne.ttf"); }
+  body { margin: 16px; background: #f3927f; font: 16px "Potta One", sans-serif; color: #34122f; }
+  canvas { max-width: 100%; max-height: 420px; margin: 4px; vertical-align: top; }
+</style>
+</head>
+<body>
+<p id="status">Drawing…</p>
+<div id="pictures"></div>
+<script src="art.js"></script>
+<script>
+// Draws every picture and saves it in assets/. The preview server only accepts files from this page.
+(async () => {
+  await document.fonts.load('90px "Potta One"');
+  const files = allPictures();
+  let failed = 0;
+  await Promise.all(files.map(async ([name, image]) => {
+    const data = await new Promise(resolve => image.toBlob(resolve, "image/png"));
+    const response = await fetch(`/assets/${name}`, { method: "PUT", body: data });
+    if (!response.ok) failed++;
+  }));
+  for (const [, image] of files) document.getElementById("pictures").append(image);
+  document.getElementById("status").textContent = failed ? `${failed} pictures could not be saved.` : `Saved ${files.length} pictures.`;
+})();
+</script>
+</body>
+</html>

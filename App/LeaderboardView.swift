@@ -16,16 +16,37 @@ struct LeaderboardView: View {
     var body: some View {
         MenuSheet(title: "Leaderboard") {
             VStack(spacing: 0) {
-                Picker("Leaderboard", selection: $board) {
-                    ForEach(Leaderboard.allCases, id: \.self) { Text($0.title) }
+                HStack(spacing: 8) {
+                    ForEach(Leaderboard.allCases, id: \.self) { tab($0) }
                 }
-                .pickerStyle(.segmented)
                 .padding()
+                .frame(maxWidth: 640)
                 main
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: [board.rawValue, "\(gameCenter.status)"]) { await load() }
+    }
+
+    private func tab(_ choice: Leaderboard) -> some View {
+        Button {
+            board = choice
+        } label: {
+            Text(choice.title)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 42)
+        }
+        .buttonStyle(PlaqueButtonStyle(kind: board == choice ? .main : .plain, isHeld: board == choice))
+        .accessibilityAddTraits(board == choice ? .isSelected : [])
+    }
+
+    private func mainButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .padding(.vertical, 8)
+                .frame(minWidth: 180, minHeight: 46)
+        }
+        .buttonStyle(PlaqueButtonStyle(kind: .main))
     }
 
     @ViewBuilder
@@ -61,9 +82,7 @@ struct LeaderboardView: View {
                 note(
                     "You're not signed in",
                     "Sign in to Game Center to compare scores. Your scores are saved on this device until then.")
-                Button("Sign in") { gameCenter.signIn() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                mainButton("Sign in") { gameCenter.signIn() }
             } else {
                 note(
                     "Game Center isn't connected",
@@ -76,15 +95,13 @@ struct LeaderboardView: View {
     private var failed: some View {
         VStack(spacing: 20) {
             note("Can't load scores", "Check your internet connection or try again later. Your own scores are saved.")
-            Button("Try again") { Task { await load() } }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+            mainButton("Try again") { Task { await load() } }
         }
     }
 
     private func note(_ title: String, _ detail: String) -> some View {
         VStack(spacing: 8) {
-            Text(title).font(.title2.bold())
+            Text(title).font(.print(24, relativeTo: .title2))
             Text(detail)
         }
         .multilineTextAlignment(.center)
@@ -94,7 +111,7 @@ struct LeaderboardView: View {
 
     private func list(_ page: LeaderboardPage) -> some View {
         ScrollView {
-            LazyVStack(spacing: 6) {
+            LazyVStack(spacing: 2) {
                 ForEach(page.rows) { row($0) }
                 if let mine = page.myRow {
                     Image(systemName: "ellipsis")
@@ -112,15 +129,12 @@ struct LeaderboardView: View {
     private func row(_ row: LeaderboardPage.Row) -> some View {
         HStack(spacing: 12) {
             Text("\(row.rank)")
-                .monospacedDigit()
                 .frame(minWidth: 40, alignment: .leading)
             Text(row.isMe ? "\(row.name) (you)" : row.name)
                 .lineLimit(1)
             Spacer()
             Text("\(row.score)")
-                .monospacedDigit()
         }
-        .font(.body.weight(row.isMe ? .bold : .medium))
         .menuRow(isHighlighted: row.isMe)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(

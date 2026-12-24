@@ -1,48 +1,43 @@
+import MoonJellyRules
 import UIKit
 
 enum Palette {
-    static let waterTop = UIColor(hex: 0xFFE6C9)
-    static let waterHigh = UIColor(hex: 0xFEC6A1)
-    static let waterLow = UIColor(hex: 0xF3927F)
-    static let waterDeep = UIColor(hex: 0xCF6A7C)
-    static let sun = UIColor(hex: 0xFFF6E3)
-    static let surface = UIColor(hex: 0xFFF0DC)
-    static let foam = UIColor(hex: 0xFFFAEE)
+    static let ink = UIColor(hex: 0x34122F)
+    static let paper = UIColor(hex: 0xFFF0D3)
+    static let coral = UIColor(hex: 0xFF8F70)
+    static let rose = UIColor(hex: 0xB8456A)
+    static let apricot = UIColor(hex: 0xFFD9A3)
+    static let turquoise = UIColor(hex: 0x45D3C4)
+    static let paleTurquoise = UIColor(hex: 0xA4ECDC)
+    static let closeCall = UIColor(hex: 0x8FF5DF)
+    static let switchOn = UIColor(hex: 0x158F97)
 
-    static let farReef = UIColor(hex: 0xF0A18C)
-    static let midReef = UIColor(hex: 0xDE8180)
-    static let nearReef = UIColor(hex: 0xBF6176)
+    /// Plain colors past the ends of the pictures.
+    static let sky = UIColor(hex: 0xF58B73)
+    static let deepSand = UIColor(hex: 0x43163C)
+    static let deepWall = UIColor(hex: 0x3D143A)
 
-    static let rock = UIColor(hex: 0x48223F)
-    static let rockShade = UIColor(hex: 0x381830)
-    static let rockLight = UIColor(hex: 0x653257)
-    static let turquoise = UIColor(hex: 0x3FD0C4)
-    static let paleTurquoise = UIColor(hex: 0xA5F2E7)
-    static let coral = UIColor(hex: 0xF58D7D)
+    static let crashedTentacle = UIColor(hex: 0xD8E2DF)
 
-    static let sandTop = UIColor(hex: 0xA65A70)
-    static let sandDeep = UIColor(hex: 0x5F2B47)
-    static let sandLine = UIColor(hex: 0xC67A86)
-    static let pebble = UIColor(hex: 0x7C3C58)
-    /// From the play area outward.
-    static let walls = [0xB25A6E, 0x944863, 0x753654, 0x572643].map { UIColor(hex: $0) }
-
-    static let cheek = UIColor(hex: 0xFF9D92)
-    static let face = UIColor(hex: 0x2D1330)
-
-    static let text = UIColor(hex: 0x48223F)
-    static let panel = UIColor(hex: 0xFFF0E0, alpha: 0.95)
-    static let switchOn = UIColor(hex: 0x1C8E88)
-    static let closePanel = UIColor(hex: 0xA5F2E7, alpha: 0.97)
+    static func tentacle(_ color: JellyColor) -> UIColor {
+        switch color {
+        case .turquoise: UIColor(hex: 0x8FF0DC)
+        case .blue: UIColor(hex: 0xA6D0FF)
+        case .lime: UIColor(hex: 0xE2F58D)
+        case .violet: UIColor(hex: 0xCBB4FF)
+        case .pink: UIColor(hex: 0xFFAAD8)
+        case .pearl: UIColor(hex: 0xFBF6FF)
+        }
+    }
 }
 
 extension UIColor {
-    convenience init(hex: Int, alpha: Double = 1) {
+    convenience init(hex: Int) {
         self.init(
             red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255,
-            alpha: alpha
+            alpha: 1
         )
     }
 }

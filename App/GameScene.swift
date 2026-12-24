@@ -16,16 +16,25 @@ final class GameScene: SKScene {
     private let world = SKNode()
     private let scenery = Scenery()
     private let jelly = JellyNode()
-    private var rockPictures: [SKTexture] = []
+    private let particles = Particles()
+    private let impact = SKSpriteNode()
+    private var lowerRockPictures: [SKTexture] = []
+    private var upperRockPictures: [SKTexture] = []
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
-    private var bubblePicture: SKTexture?
-    private let scoreLabel = OutlinedLabel(fontSize: 46)
-    private let targetLabel = OutlinedLabel(fontSize: 17)
-    private let closeLabel = PanelLabel(fontSize: 17, panelColor: Palette.closePanel)
+    private let scoreLabel = OutlinedLabel(fontSize: 50)
+    private let targetLabel = OutlinedLabel(fontSize: 17, color: Palette.apricot)
+    private let pointLabel = OutlinedLabel(fontSize: 21)
+    private let closeLabel = OutlinedLabel(fontSize: 23, color: Palette.closeCall)
 
     // Only for animation. None of this affects the rules.
     private var animationTime = 0.0
     private var timeSincePulse = 10.0
+    private var timeSincePoint = 10.0
+    private var timeSinceCrash = 10.0
+    /// Time left in the short freeze after hitting something.
+    private var freeze = 0.0
+    /// Where the play area sits when it is not shaking.
+    private var origin = CGPoint.zero
     private var distance = 0.0
     /// Time left until the pictures are redrawn for a new window size.
     private var redrawDelay = 0.0
@@ -35,8 +44,9 @@ final class GameScene: SKScene {
         feedback = Feedback(model: model)
         super.init(size: CGSize(width: Config.playWidth, height: Config.playHeight))
         scaleMode = .resizeFill
-        backgroundColor = Palette.waterLow
+        backgroundColor = Palette.deepSand
         buildWorld()
+        model.play = { [weak self] in self?.playerInput() }
         model.pauseRun = { [weak self] in self?.pauseRun() }
         model.goHome = { [weak self] in self?.goHome() }
         NotificationCenter.default.addObserver(
@@ -64,19 +74,18 @@ final class GameScene: SKScene {
         guard model.sheet == nil else { return }
         if isRunPaused {
             isRunPaused = false
-            world.isPaused = false
             clock.reset()
         }
         guard game.pulse() else { return }
         timeSincePulse = 0
+        timeSinceCrash = 10
         feedback.tap()
-        for offset in [-7.0, 1, 6] { addBubble(x: offset, y: -14) }
+        puff()
     }
 
     func pauseRun() {
         guard game.phase == .running else { return }
         isRunPaused = true
-        world.isPaused = true
         #if DEBUG
             autoplayScore = 0
         #endif
@@ -87,9 +96,11 @@ final class GameScene: SKScene {
         if game.phase == .running { model.finish(game.result(date: .now)) }
         game.returnToStart()
         isRunPaused = false
-        world.isPaused = false
         clock.reset()
+        particles.clear()
         timeSincePulse = 10
+        timeSincePoint = 10
+        timeSinceCrash = 10
     }
 
     // MARK: Frame loop
@@ -102,7 +113,7 @@ final class GameScene: SKScene {
             #if DEBUG
                 autoplay()
             #endif
-            advance(by: passed)
+            if freeze > 0 { freeze -= passed } else { advance(by: passed) }
         }
         draw()
     }
@@ -110,46 +121,120 @@ final class GameScene: SKScene {
     private func advance(by passed: Double) {
         animationTime += passed
         timeSincePulse += passed
+        timeSincePoint += passed
+        timeSinceCrash += passed
         // A gentle drift before the first tap.
-        if game.phase == .ready, !isCalm { distance += passed * 20 }
+        if game.phase == .ready, !isCalm { distance += passed * 26 }
+        particles.advance(by: passed)
 
         for _ in 0..<clock.advance(by: passed) {
             if game.phase == .running { distance += game.reef.speed * Config.timestep }
             if let event = game.step() { respond(to: event) }
+            if freeze > 0 { break }
         }
+        jelly.advance(
+            by: passed, motion: motion, room: game.jelly.y - Config.floorHeight - 12)
+    }
+
+    private var motion: JellyNode.Motion {
+        JellyNode.Motion(
+            velocity: game.jelly.velocity, time: animationTime, sincePulse: timeSincePulse,
+            sinceCrash: game.phase == .over ? timeSinceCrash : nil, isWaiting: game.phase == .ready,
+            isCalm: isCalm)
     }
 
     private func respond(to event: GameEvent) {
         feedback.respond(to: event)
         switch event {
-        case .point: break
-        case .closeShave: showCloseShave()
+        case .point: celebrate(isClose: false)
+        case .closeShave: celebrate(isClose: true)
         case .crash:
             model.finish(game.result(date: .now))
             // Heard by VoiceOver users, who cannot see the score.
             UIAccessibility.post(notification: .announcement, argument: "Score \(game.score)")
-            for _ in 0..<9 { addBubble(x: .random(in: -14...14), y: .random(in: -12...12)) }
+            crash()
         }
     }
 
-    private func showCloseShave() {
-        closeLabel.show("Close! +\(Config.closeGapPoints)")
-        closeLabel.alpha = 1
-        closeLabel.removeAllActions()
-        closeLabel.run(.sequence([.wait(forDuration: 0.5), .fadeOut(withDuration: 0.25)]))
+    // MARK: Effects
+
+    private var jellyPoint: CGPoint { CGPoint(x: Config.jellyX, y: game.jelly.y) }
+
+    private func puff() {
+        guard !isCalm else { return }
+        for _ in 0..<2 {
+            particles.emit(
+                .puff, from: jellyPoint,
+                .init(
+                    offset: CGVector(dx: Double.random(in: -9...5), dy: -15.0),
+                    velocity: CGVector(dx: Double.random(in: -90 ... -40), dy: Double.random(in: -90 ... -40)),
+                    size: .random(in: 9...13), life: 0.42, growth: 0.7))
+        }
+        for _ in 0..<3 {
+            particles.emit(
+                .bubble, from: jellyPoint,
+                .init(
+                    offset: CGVector(dx: Double.random(in: -8...8), dy: -18.0),
+                    velocity: CGVector(dx: Double.random(in: -85 ... -45), dy: Double.random(in: -40...30)),
+                    size: .random(in: 4...8), life: 0.8, lift: 90))
+        }
     }
 
-    /// A small bubble that drifts up and away. The position is relative to the jelly.
-    private func addBubble(x: Double, y: Double) {
+    private func celebrate(isClose: Bool) {
+        timeSincePoint = 0
+        pointLabel.show("+\(Config.gapPoints)")
+        closeLabel.show("Close! +\(Config.closeGapPoints)")
+        pointLabel.isHidden = isClose
+        closeLabel.isHidden = !isClose
         guard !isCalm else { return }
-        let bubble = SKSpriteNode(texture: bubblePicture)
-        let size = Double.random(in: 3...7)
-        bubble.size = CGSize(width: size, height: size)
-        bubble.position = CGPoint(x: Config.jellyX + x, y: game.jelly.y + y)
-        bubble.zPosition = 7
-        world.addChild(bubble)
-        let drift = SKAction.moveBy(x: -56, y: .random(in: 8...40), duration: 0.8)
-        bubble.run(.sequence([.group([drift, .fadeOut(withDuration: 0.8)]), .removeFromParent()]))
+        particles.burst(
+            .spark, count: isClose ? 10 : 5, speed: isClose ? 130 : 95, from: jellyPoint
+        ) {
+            .init(
+                velocity: .zero, size: isClose ? .random(in: 10...17) : .random(in: 8...13),
+                life: 0.5, spin: .random(in: -5...5))
+        }
+    }
+
+    private func crash() {
+        timeSinceCrash = 0
+        timeSincePoint = 10
+        guard !isCalm else { return }
+        freeze = Juice.hitStop
+        impact.position = CGPoint(x: Config.jellyX + 10, y: game.jelly.y)
+        particles.burst(.shard, count: 9, speed: 190, from: jellyPoint) {
+            .init(
+                velocity: .zero, size: .random(in: 7...13), life: 0.6, lift: -520,
+                spin: .random(in: -9...9))
+        }
+        particles.burst(.bubble, count: 7, speed: 80, from: jellyPoint) {
+            .init(velocity: .zero, size: .random(in: 5...10), life: 0.9, lift: 90)
+        }
+    }
+
+    /// The shake, the flash and the score that pops up. Reduce Motion leaves only a fading score.
+    private func drawEffects(jellyY: Double) {
+        let isShaking = !isCalm && !isRunPaused && freeze <= 0 && timeSinceCrash < Juice.shakeTime
+        let shake = isShaking ? Juice.shakeSize * exp(-timeSinceCrash * 8) * world.xScale : 0
+        world.position = CGPoint(
+            x: origin.x + shake * 0.4 * sin(timeSinceCrash * 71),
+            y: origin.y - shake * cos(timeSinceCrash * 58))
+
+        let flash = timeSinceCrash / Juice.impactTime
+        impact.isHidden = isCalm || flash >= 1
+        impact.alpha = max(0, 1 - flash * flash)
+        let impactSize = 62 + 40 * flash
+        impact.size = CGSize(width: impactSize, height: impactSize)
+
+        let rise = isCalm ? 0 : 22 * (1 - exp(-timeSincePoint * 5))
+        for (label, x) in [(pointLabel, 26.0), (closeLabel, 6)] {
+            label.alpha = min(1, max(0, (Juice.popupTime - timeSincePoint) / 0.25))
+            // Follows the jelly, but stays below the score.
+            label.position = CGPoint(
+                x: Config.jellyX + x, y: min(jellyY + 34 + rise, Config.playHeight - 104))
+            label.setScale(isCalm ? 1 : 1 + 0.4 * exp(-timeSincePoint * 16))
+        }
+        scoreLabel.setScale(isCalm ? 1 : 1 + 0.32 * exp(-timeSincePoint * 11))
     }
 
     #if DEBUG
@@ -170,16 +255,17 @@ final class GameScene: SKScene {
         world.addChild(scenery)
         jelly.zPosition = 8
         world.addChild(jelly)
+        world.addChild(particles)
+        impact.zPosition = 9.5
+        impact.zRotation = 0.2
+        world.addChild(impact)
 
-        scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 38)
-        targetLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 74)
-        closeLabel.alpha = 0
-        for label in [scoreLabel, targetLabel, closeLabel] {
+        scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 40)
+        targetLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 78)
+        for label in [scoreLabel, targetLabel, pointLabel, closeLabel] {
             label.zPosition = 11
             world.addChild(label)
         }
-        // Behind the jelly, so the player can always see it.
-        closeLabel.zPosition = 7.2
     }
 
     override func didMove(to view: SKView) {
@@ -199,7 +285,8 @@ final class GameScene: SKScene {
     private func layOut() {
         let layout = PlayAreaLayout(screenWidth: size.width, screenHeight: size.height)
         world.setScale(layout.scale)
-        world.position = CGPoint(x: layout.originX, y: layout.originY)
+        origin = CGPoint(x: layout.originX, y: layout.originY)
+        world.position = origin
         scenery.layOut(sideMargin: layout.sideMargin, verticalMargin: layout.verticalMargin)
     }
 
@@ -215,8 +302,17 @@ final class GameScene: SKScene {
         let scale = world.xScale * max(1, view.traitCollection.displayScale)
         scenery.drawPictures(scale: scale)
         jelly.drawPictures(scale: scale)
-        rockPictures = Art.rocks(scale: scale)
-        bubblePicture = Art.bubble(scale: scale)
+        particles.drawPictures(scale: scale)
+        lowerRockPictures = rockPictures("rock-lower", scale: scale)
+        upperRockPictures = rockPictures("rock-upper", scale: scale)
+        impact.texture = Art.texture("impact", width: 96, height: 96, scale: scale)
+        for label in [scoreLabel, targetLabel, pointLabel, closeLabel] { label.sharpness = scale }
+    }
+
+    private func rockPictures(_ name: String, scale: Double) -> [SKTexture] {
+        (1...Art.rockKinds).map {
+            Art.texture("\(name)-\($0)", width: Art.rockWidth, height: Art.rockHeight, scale: scale)
+        }
     }
 
     // MARK: Drawing
@@ -226,17 +322,14 @@ final class GameScene: SKScene {
         let blend = game.phase == .running ? clock.blend : 1
         let behind = game.reef.speed * Config.timestep * (1 - blend)
         let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
-        jelly.position = CGPoint(x: Config.jellyX, y: y)
-        // Follows the jelly, but stays below the score.
-        closeLabel.position = CGPoint(x: Config.jellyX, y: min(y + 44, Config.playHeight - 122))
         jelly.wear(model.color)
-        jelly.update(
-            velocity: game.jelly.velocity, time: animationTime, sincePulse: timeSincePulse,
-            hasCrashed: game.phase == .over, isCalm: isCalm)
+        jelly.show(motion, y: y)
+        drawEffects(jellyY: y)
         scenery.update(distance: max(0, distance - behind), time: animationTime, isCalm: isCalm)
         drawRocks(offset: behind)
 
-        scoreLabel.isHidden = game.phase == .ready
+        // The game-over card shows the score once it appears.
+        scoreLabel.isHidden = game.phase == .ready || game.canRestart
         scoreLabel.show("\(game.score)")
         let target = NextTarget.choose(score: game.score, rivals: model.gameCenter.rivals)
         targetLabel.isHidden = game.phase != .running || isRunPaused || target == nil
@@ -247,7 +340,7 @@ final class GameScene: SKScene {
     }
 
     private func drawRocks(offset: Double) {
-        guard !rockPictures.isEmpty else { return }
+        guard !lowerRockPictures.isEmpty, !upperRockPictures.isEmpty else { return }
         while rockNodes.count < game.reef.rocks.count { addRockNodes() }
 
         for (index, nodes) in rockNodes.enumerated() {
@@ -258,14 +351,10 @@ final class GameScene: SKScene {
 
             let rock = game.reef.rocks[index]
             let center = rock.left + Config.rockWidth / 2 + offset
-            let picture = rockPictures[rock.number % rockPictures.count]
-            // Mirroring makes neighbors look different.
-            let mirror: CGFloat = rock.number.isMultiple(of: 2) ? 1 : -1
-            nodes.lower.texture = picture
-            nodes.lower.xScale = mirror
+            let kind = rock.number % Art.rockKinds
+            nodes.lower.texture = lowerRockPictures[kind]
             nodes.lower.position = CGPoint(x: center, y: rock.gapBottom + Art.rockPad)
-            nodes.upper.texture = picture
-            nodes.upper.xScale = -mirror
+            nodes.upper.texture = upperRockPictures[kind]
             nodes.upper.position = CGPoint(x: center, y: rock.gapTop - Art.rockPad)
         }
     }
@@ -274,14 +363,13 @@ final class GameScene: SKScene {
         let size = CGSize(width: Art.rockWidth, height: Art.rockHeight)
         let lower = SKSpriteNode(color: .clear, size: size)
         let upper = SKSpriteNode(color: .clear, size: size)
+        // Placed by the edge of the opening.
+        lower.anchorPoint = CGPoint(x: 0.5, y: 1)
+        upper.anchorPoint = CGPoint(x: 0.5, y: 0)
         for node in [lower, upper] {
-            // The picture hangs from the edge of the opening.
-            node.anchorPoint = CGPoint(x: 0.5, y: 1)
             node.zPosition = 5
             world.addChild(node)
         }
-        // Upside down, so it grows upward.
-        upper.yScale = -1
         rockNodes.append((lower, upper))
     }
 

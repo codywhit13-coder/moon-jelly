@@ -28,6 +28,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000007 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		A10000000000000000000009 /* assets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = assets; sourceTree = "<group>"; };
 		A10000000000000000000008 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -54,6 +55,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000007 /* App */,
+				A10000000000000000000009 /* assets */,
 				A10000000000000000000008 /* UITests */,
 				A10000000000000000000006 /* Info.plist */,
 				A10000000000000000000012 /* Products */,
@@ -86,6 +88,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000007 /* App */,
+				A10000000000000000000009 /* assets */,
 			);
 			name = MoonJelly;
 			packageProductDependencies = (
