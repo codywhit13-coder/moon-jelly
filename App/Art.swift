@@ -5,16 +5,16 @@ import SpriteKit
 @MainActor
 enum Art {
     /// Width after which scrolling scenery repeats.
-    static let tile = 480.0
+    nonisolated static let tile = 480.0
     /// Pictures are a little wider than a tile, so copies overlap and no seam shows.
-    static let tileWidth = tile + 2
-    static let reefHeight = 200.0
-    static let sandDepth = 150.0
-    static let surfaceHeight = 120.0
+    nonisolated static let tileWidth = tile + 2
+    nonisolated static let reefHeight = 200.0
+    nonisolated static let sandDepth = 150.0
+    nonisolated static let surfaceHeight = 120.0
     /// Room around the collision shape for uneven edges.
-    static let rockPad = 6.0
-    static let rockHeight = 720.0
-    static let rockWidth = Config.rockWidth + rockPad * 2
+    nonisolated static let rockPad = 6.0
+    nonisolated static let rockHeight = 720.0
+    nonisolated static let rockWidth = Config.rockWidth + rockPad * 2
 
     // MARK: Water
 
@@ -332,15 +332,15 @@ enum Art {
     // MARK: Repeating edges
 
     /// A wave that fits a whole number of times into one tile.
-    private static func wave(_ x: Double, count: Double, shift: Double = 0) -> Double {
+    private nonisolated static func wave(_ x: Double, count: Double, shift: Double = 0) -> Double {
         sin(x / tile * count * 2 * .pi + shift)
     }
 
-    private static func tracedEdge(_ height: (Double) -> Double) -> [CGPoint] {
+    private nonisolated static func tracedEdge(_ height: (Double) -> Double) -> [CGPoint] {
         stride(from: 0, through: tileWidth + 6, by: 4).map { CGPoint(x: $0, y: height($0)) }
     }
 
-    private static func closedDown(_ edge: [CGPoint]) -> CGPath {
+    private nonisolated static func closedDown(_ edge: [CGPoint]) -> CGPath {
         let path = CGMutablePath()
         path.addLines(between: [CGPoint(x: 0, y: 0)] + edge)
         path.addLine(to: CGPoint(x: tileWidth + 6, y: 0))

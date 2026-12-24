@@ -28,8 +28,8 @@ public enum SoundEffect: CaseIterable, Sendable {
             }
         case .crash:
             [
-                Note(start: 0, duration: 0.4, pitch: 210, endPitch: 58, volume: 0.55),
-                Note(start: 0, duration: 0.22, pitch: 0, volume: 0.9, isNoise: true),
+                Note(start: 0, duration: 0.4, pitch: 210, endPitch: 58, volume: 0.48),
+                Note(start: 0, duration: 0.22, pitch: 0, volume: 0.6, isNoise: true),
             ]
         }
     }
