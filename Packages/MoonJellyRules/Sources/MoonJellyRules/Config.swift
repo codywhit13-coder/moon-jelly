@@ -50,6 +50,9 @@ public enum Config {
     public static let closeGapPoints = 2
     public static let closeDistance = 9.0
 
+    // Ranks, from Drifter to Moon
+    public static let rankScores = [0, 10, 25, 50, 100, 200]
+
     // Restart
     /// Ignores taps for this long after a crash, so a panic tap does not skip the result.
     public static let restartDelay = 0.35

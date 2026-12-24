@@ -7,8 +7,7 @@ final class GameScene: SKScene {
     private var clock = StepClock()
     private var lastFrameTime: TimeInterval?
     private var isRunPaused = false
-    private let bestScores = BestScoreStore()
-    private var isNewBest = false
+    private let model: GameModel
     private let feedback = Feedback()
 
     /// Everything measured in play-area units. Scaled and centered as one piece.
@@ -18,8 +17,8 @@ final class GameScene: SKScene {
     private var rockPictures: [SKTexture] = []
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
     private var bubblePicture: SKTexture?
-    private let message = PanelLabel(fontSize: 22, panelColor: Palette.panel)
-    private let scoreLabel = ScoreLabel()
+    private let scoreLabel = OutlinedLabel(fontSize: 46)
+    private let targetLabel = OutlinedLabel(fontSize: 17)
     private let closeLabel = PanelLabel(fontSize: 17, panelColor: Palette.closePanel)
 
     // Only for animation. None of this affects the rules.
@@ -29,8 +28,9 @@ final class GameScene: SKScene {
     /// Time left until the pictures are redrawn for a new window size.
     private var redrawDelay = 0.0
 
-    override init(size: CGSize) {
-        super.init(size: size)
+    init(model: GameModel) {
+        self.model = model
+        super.init(size: CGSize(width: Config.playWidth, height: Config.playHeight))
         scaleMode = .resizeFill
         backgroundColor = Palette.waterLow
         buildWorld()
@@ -49,6 +49,7 @@ final class GameScene: SKScene {
 
     /// One tap, trackpad click or space bar press.
     func playerInput() {
+        guard !model.isShowingLeaderboard else { return }
         if isRunPaused {
             isRunPaused = false
             world.isPaused = false
@@ -99,7 +100,7 @@ final class GameScene: SKScene {
         case .point: break
         case .closeShave: showCloseShave()
         case .crash:
-            isNewBest = bestScores.record(game.score)
+            model.finish(game.result(date: .now))
             for _ in 0..<9 { addBubble(x: .random(in: -14...14), y: .random(in: -12...12)) }
         }
     }
@@ -107,7 +108,7 @@ final class GameScene: SKScene {
     private func showCloseShave() {
         closeLabel.show("Close! +\(Config.closeGapPoints)")
         // Above the jelly, but never on top of the score.
-        let y = min(game.jelly.y + 44, Config.playHeight - 94)
+        let y = min(game.jelly.y + 44, Config.playHeight - 122)
         closeLabel.position = CGPoint(x: Config.jellyX, y: y)
         closeLabel.alpha = 1
         closeLabel.removeAllActions()
@@ -145,10 +146,10 @@ final class GameScene: SKScene {
         jelly.zPosition = 8
         world.addChild(jelly)
 
-        message.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight * 0.76)
         scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 38)
+        targetLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 74)
         closeLabel.alpha = 0
-        for label in [message, scoreLabel, closeLabel] {
+        for label in [scoreLabel, targetLabel, closeLabel] {
             label.zPosition = 11
             world.addChild(label)
         }
@@ -205,9 +206,14 @@ final class GameScene: SKScene {
         scenery.update(distance: max(0, distance - behind), time: animationTime)
         drawRocks(offset: behind)
 
-        message.show(messageText)
         scoreLabel.isHidden = game.phase == .ready
-        scoreLabel.show(game.score)
+        scoreLabel.show("\(game.score)")
+        let target = NextTarget.choose(score: game.score, rivals: model.gameCenter.rivals)
+        targetLabel.isHidden = game.phase != .running || isRunPaused || target == nil
+        targetLabel.show(target?.text ?? "")
+
+        let screen = currentScreen
+        if model.screen != screen { model.screen = screen }
     }
 
     private func drawRocks(offset: Double) {
@@ -249,12 +255,13 @@ final class GameScene: SKScene {
         rockNodes.append((lower, upper))
     }
 
-    private var messageText: String {
-        if isRunPaused { return "Paused\nTap to continue" }
+    private var currentScreen: GameModel.Screen {
+        if isRunPaused { return .paused }
         switch game.phase {
-        case .ready: return bestScores.best > 0 ? "Best \(bestScores.best)\nTap to swim" : "Tap to swim"
-        case .running: return ""
-        case .over: return (isNewBest ? "New best!" : "Best \(bestScores.best)") + "\nTap to play again"
+        case .ready: return .home
+        case .running: return .playing
+        // The menu appears once a tap can start a new run, so a panic tap never hits a button.
+        case .over: return game.canRestart ? .gameOver : .playing
         }
     }
 }

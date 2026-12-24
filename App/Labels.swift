@@ -37,13 +37,15 @@ final class PanelLabel: SKNode {
     }
 }
 
-/// The running score, outlined so it is readable over water and rock.
-final class ScoreLabel: SKNode {
+/// Outlined text that is readable over water and rock without hiding what is behind it.
+final class OutlinedLabel: SKNode {
     private let outline = SKLabelNode()
     private let front = SKLabelNode()
-    private var score: Int?
+    private let fontSize: Double
+    private var text = ""
 
-    override init() {
+    init(fontSize: Double) {
+        self.fontSize = fontSize
         super.init()
         for label in [outline, front] {
             label.horizontalAlignmentMode = .center
@@ -55,16 +57,15 @@ final class ScoreLabel: SKNode {
 
     @available(*, unavailable)
     required init?(coder aDecoder: NSCoder) {
-        fatalError("ScoreLabel is created in code")
+        fatalError("OutlinedLabel is created in code")
     }
 
-    func show(_ newScore: Int) {
-        guard score != newScore else { return }
-        score = newScore
-        let text = "\(newScore)"
+    func show(_ newText: String) {
+        guard text != newText else { return }
+        text = newText
         outline.attributedText = roundedText(
-            text, size: 46, weight: .heavy, color: Palette.text, outline: 16)
-        front.attributedText = roundedText(text, size: 46, weight: .heavy, color: Palette.sun)
+            text, size: fontSize, weight: .heavy, color: Palette.text, outline: 16)
+        front.attributedText = roundedText(text, size: fontSize, weight: .heavy, color: Palette.sun)
     }
 }
 

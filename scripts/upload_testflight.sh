@@ -27,11 +27,29 @@ xcodebuild archive \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   SWIFT_TREAT_WARNINGS_AS_ERRORS=YES CODE_SIGNING_ALLOWED=NO
 
-xcodebuild -exportArchive \
-  -archivePath "$work/MoonJelly.xcarchive" \
-  -exportOptionsPlist Support/ExportOptions.plist \
-  -exportPath "$work/export" \
-  -allowProvisioningUpdates \
-  -authenticationKeyPath "$key" \
-  -authenticationKeyID "$ASC_KEY_ID" \
-  -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+# An unsigned app carries no entitlements, so add them here. The export step keeps them.
+codesign --force --sign - --entitlements Support/MoonJelly.entitlements \
+  "$work/MoonJelly.xcarchive/Products/Applications/MoonJelly.app"
+
+export_archive() {
+  xcodebuild -exportArchive \
+    -archivePath "$work/MoonJelly.xcarchive" \
+    -exportOptionsPlist "$1" \
+    -exportPath "$2" \
+    -allowProvisioningUpdates \
+    -authenticationKeyPath "$key" \
+    -authenticationKeyID "$ASC_KEY_ID" \
+    -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+}
+
+# Make a local copy first, to check that Game Center will work before anything is uploaded.
+plutil -replace destination -string export -o "$work/LocalExport.plist" Support/ExportOptions.plist
+export_archive "$work/LocalExport.plist" "$work/local"
+unzip -q "$work/local/MoonJelly.ipa" -d "$work/ipa"
+codesign -d --entitlements - --xml "$work/ipa/Payload/MoonJelly.app" 2>/dev/null > "$work/signed.plist"
+if [ "$(plutil -extract "com\.apple\.developer\.game-center" raw "$work/signed.plist")" != "true" ]; then
+  echo "The signed app is missing the Game Center entitlement" >&2
+  exit 1
+fi
+
+export_archive Support/ExportOptions.plist "$work/export"

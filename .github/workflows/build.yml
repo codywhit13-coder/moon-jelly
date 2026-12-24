@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Test the game rules
-        run: swift test -c release --package-path Packages/MoonJellyRules -Xswiftc -warnings-as-errors
+        run: swift test -c release -Xswiftc -enable-testing --package-path Packages/MoonJellyRules -Xswiftc -warnings-as-errors
 
   simulators:
     runs-on: xcode-27

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Something that happened during a step, for score labels, sounds and haptics.
 public enum GameEvent: Equatable, Sendable {
     case point, closeShave, crash
@@ -15,6 +17,8 @@ public struct GameState: Equatable, Sendable {
     public private(set) var previousJellyY = Jelly.startY
     public private(set) var reef: Reef
     public private(set) var score = 0
+    /// How long this run has lasted, in timesteps.
+    public private(set) var stepsPlayed = 0
 
     /// Smallest space so far between the jelly and the column it is passing.
     private var closestClearance = Double.infinity
@@ -31,6 +35,13 @@ public struct GameState: Equatable, Sendable {
     /// True once a tap will start a new run after a crash.
     public var canRestart: Bool {
         phase == .over && Double(stepsSinceCrash) * Config.timestep >= Config.restartDelay
+    }
+
+    /// This run in the form that is saved and sent to the leaderboards.
+    public func result(date: Date) -> RunResult {
+        RunResult(
+            score: score, gapsPassed: reef.gapsPassed,
+            duration: Double(stepsPlayed) * Config.timestep, date: date)
     }
 
     /// The only thing a player can do. It also starts the first run and restarts after a crash.
@@ -61,6 +72,7 @@ public struct GameState: Equatable, Sendable {
     }
 
     private mutating func swim() -> GameEvent? {
+        stepsPlayed += 1
         let gapsBefore = reef.gapsPassed
         previousJellyY = jelly.y
         jelly.step()
