@@ -1,8 +1,19 @@
 #!/bin/bash
-# Runs the app on a small iPhone, a large iPhone and an iPad, and saves screenshots.
+# Runs the app on one device and saves screenshots.
+# Usage: simulator_tests.sh small-iphone|large-iphone|ipad [output folder]
 set -euo pipefail
 
-output="${1:-build}"
+device="$1"
+output="${2:-build}"
+case "$device" in
+  small-iphone) models=("iPhone SE (3rd generation)" "iPhone 13 mini" "iPhone 17e") ;;
+  large-iphone) models=("iPhone 18 Pro Max" "iPhone 17 Pro Max") ;;
+  ipad) models=("iPad Pro 13-inch (M5)" "iPad (A16)") ;;
+  *)
+    echo "Unknown device: $device" >&2
+    exit 1
+    ;;
+esac
 mkdir -p "$output/screenshots"
 
 # Creates the first model in the list that this Xcode can run, and prints its ID.
@@ -45,9 +56,7 @@ test_on() {
   save_screenshots "$1" || echo "Could not export screenshots for $1" >&2
 }
 
-small=$(create_simulator "Small iPhone" "iPhone SE (3rd generation)" "iPhone 13 mini" "iPhone 17e")
-large=$(create_simulator "Large iPhone" "iPhone 18 Pro Max" "iPhone 17 Pro Max")
-ipad=$(create_simulator "iPad" "iPad Pro 13-inch (M5)" "iPad (A16)")
+simulator=$(create_simulator "$device" "${models[@]}")
 
 xcodebuild build-for-testing \
   -project MoonJelly.xcodeproj -scheme MoonJelly \
@@ -55,7 +64,5 @@ xcodebuild build-for-testing \
   -derivedDataPath "$output/derived" \
   SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
 
-test_on small-iphone "$small"
-test_on large-iphone "$large"
-test_on ipad "$ipad"
+test_on "$device" "$simulator"
 exit "$failed"
