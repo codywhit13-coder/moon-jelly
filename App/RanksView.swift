@@ -43,7 +43,7 @@ struct RanksView: View {
             }
             .menuRow(isHighlighted: isWorn)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowButtonStyle())
         .disabled(!isEarned)
         .accessibilityLabel(
             "\(rank.name), \(rank.color.name) jelly. "
@@ -59,5 +59,12 @@ struct RanksView: View {
                 .scaledToFit()
                 .frame(height: 58)
         }
+    }
+}
+
+/// Unlike the plain style, this keeps the text of locked ranks easy to read.
+private struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
