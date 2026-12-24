@@ -18,6 +18,10 @@ final class ScreenshotTests: XCTestCase {
             app.launch()
             let game = app.descendants(matching: .any)["game"].firstMatch
             XCTAssertTrue(game.waitForExistence(timeout: 20))
+            // The tests and the app read the name from the same setting.
+            let gameName = Bundle(for: Self.self).object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            XCTAssertFalse((gameName ?? "").isEmpty)
+            XCTAssertEqual(app.descendants(matching: .any)["title"].firstMatch.label, gameName)
             saveScreenshot("\(name)-1-home")
 
             // The test devices have no Game Center account.
