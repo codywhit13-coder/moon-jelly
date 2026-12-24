@@ -8,7 +8,9 @@ final class GameScene: SKScene {
     private var lastFrameTime: TimeInterval?
     private var isRunPaused = false
     private let model: GameModel
-    private let feedback = Feedback()
+    private let feedback: Feedback
+    /// Follows the Reduce Motion setting. Rocks and the sea floor still move, because they are the game.
+    private var isCalm = UIAccessibility.isReduceMotionEnabled
 
     /// Everything measured in play-area units. Scaled and centered as one piece.
     private let world = SKNode()
@@ -30,10 +32,18 @@ final class GameScene: SKScene {
 
     init(model: GameModel) {
         self.model = model
+        feedback = Feedback(model: model)
         super.init(size: CGSize(width: Config.playWidth, height: Config.playHeight))
         scaleMode = .resizeFill
         backgroundColor = Palette.waterLow
         buildWorld()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateMotion),
+            name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    }
+
+    @objc private func updateMotion() {
+        isCalm = UIAccessibility.isReduceMotionEnabled
     }
 
     @available(*, unavailable)
@@ -49,7 +59,7 @@ final class GameScene: SKScene {
 
     /// One tap, trackpad click or space bar press.
     func playerInput() {
-        guard !model.isShowingLeaderboard else { return }
+        guard model.sheet == nil else { return }
         if isRunPaused {
             isRunPaused = false
             world.isPaused = false
@@ -86,7 +96,7 @@ final class GameScene: SKScene {
         animationTime += passed
         timeSincePulse += passed
         // A gentle drift before the first tap.
-        if game.phase == .ready { distance += passed * 20 }
+        if game.phase == .ready, !isCalm { distance += passed * 20 }
 
         for _ in 0..<clock.advance(by: passed) {
             if game.phase == .running { distance += game.reef.speed * Config.timestep }
@@ -101,6 +111,8 @@ final class GameScene: SKScene {
         case .closeShave: showCloseShave()
         case .crash:
             model.finish(game.result(date: .now))
+            // Heard by VoiceOver users, who cannot see the score.
+            UIAccessibility.post(notification: .announcement, argument: "Score \(game.score)")
             for _ in 0..<9 { addBubble(x: .random(in: -14...14), y: .random(in: -12...12)) }
         }
     }
@@ -117,6 +129,7 @@ final class GameScene: SKScene {
 
     /// A small bubble that drifts up and away. The position is relative to the jelly.
     private func addBubble(x: Double, y: Double) {
+        guard !isCalm else { return }
         let bubble = SKSpriteNode(texture: bubblePicture)
         let size = Double.random(in: 3...7)
         bubble.size = CGSize(width: size, height: size)
@@ -128,11 +141,11 @@ final class GameScene: SKScene {
     }
 
     #if DEBUG
-        /// A simulated player for screenshots, started with `-autoplay YES`.
-        private let isAutoplaying = UserDefaults.standard.bool(forKey: "autoplay")
+        /// A simulated player for screenshots. `-autoplay 10` swims until it has 10 points, then sinks.
+        private let autoplayScore = UserDefaults.standard.integer(forKey: "autoplay")
 
         private func autoplay() {
-            guard isAutoplaying, let rock = game.reef.nextRock else { return }
+            guard game.score < autoplayScore, let rock = game.reef.nextRock else { return }
             let isLow = game.jelly.y + game.jelly.velocity * 0.04 < rock.gapBottom + 27
             if game.phase != .running || (isLow && timeSincePulse > 0.1) { playerInput() }
         }
@@ -200,10 +213,11 @@ final class GameScene: SKScene {
         let behind = game.reef.speed * Config.timestep * (1 - blend)
         let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
         jelly.position = CGPoint(x: Config.jellyX, y: y)
+        jelly.wear(model.color)
         jelly.update(
             velocity: game.jelly.velocity, time: animationTime, sincePulse: timeSincePulse,
-            hasCrashed: game.phase == .over)
-        scenery.update(distance: max(0, distance - behind), time: animationTime)
+            hasCrashed: game.phase == .over, isCalm: isCalm)
+        scenery.update(distance: max(0, distance - behind), time: animationTime, isCalm: isCalm)
         drawRocks(offset: behind)
 
         scoreLabel.isHidden = game.phase == .ready

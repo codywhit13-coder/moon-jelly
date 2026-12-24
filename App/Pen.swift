@@ -7,11 +7,15 @@ struct Pen {
 
     /// Draws a picture at screen resolution. `scale` is pixels per unit.
     static func picture(width: Double, height: Double, scale: Double, draw: (Pen) -> Void) -> SKTexture {
+        SKTexture(image: image(width: width, height: height, scale: scale, draw: draw))
+    }
+
+    static func image(width: Double, height: Double, scale: Double, draw: (Pen) -> Void) -> UIImage {
         let pixels = CGSize(width: (width * scale).rounded(.up), height: (height * scale).rounded(.up))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.preferredRange = .standard
-        let image = UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
+        return UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
             let context = renderer.cgContext
             context.translateBy(x: 0, y: pixels.height)
             context.scaleBy(x: pixels.width / width, y: -pixels.height / height)
@@ -19,7 +23,6 @@ struct Pen {
             context.setLineJoin(.round)
             draw(Pen(context: context))
         }
-        return SKTexture(image: image)
     }
 
     // MARK: Shapes

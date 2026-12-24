@@ -27,18 +27,12 @@ enum Palette {
     /// From the play area outward.
     static let walls = [0xB25A6E, 0x944863, 0x753654, 0x572643].map { UIColor(hex: $0) }
 
-    static let bellTop = UIColor(hex: 0x8FF0E6)
-    static let bellBottom = UIColor(hex: 0x2FB3B6)
-    static let bellLine = UIColor(hex: 0xE6FFFB)
-    static let tentacle = UIColor(hex: 0x5FD9D2)
     static let cheek = UIColor(hex: 0xFF9D92)
     static let face = UIColor(hex: 0x2D1330)
-    static let crashedBellTop = UIColor(hex: 0xDFECEB)
-    static let crashedBellBottom = UIColor(hex: 0x8EAAB0)
-    static let crashedTentacle = UIColor(hex: 0xA9C3C6)
 
     static let text = UIColor(hex: 0x48223F)
     static let panel = UIColor(hex: 0xFFF0E0, alpha: 0.95)
+    static let switchOn = UIColor(hex: 0x1C8E88)
     static let closePanel = UIColor(hex: 0xA5F2E7, alpha: 0.97)
 }
 

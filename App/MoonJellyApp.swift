@@ -7,13 +7,17 @@ struct MoonJellyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            GameView(model: model, isCovered: model.isShowingLeaderboard)
+            GameView(model: model, isCovered: model.sheet != nil)
                 .overlay { MenuOverlay(model: model) }
                 .ignoresSafeArea()
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
-                .sheet(isPresented: $model.isShowingLeaderboard) {
-                    LeaderboardView(gameCenter: model.gameCenter)
+                .sheet(item: $model.sheet) { sheet in
+                    switch sheet {
+                    case .leaderboard: LeaderboardView(gameCenter: model.gameCenter)
+                    case .ranks: RanksView(model: model)
+                    case .settings: SettingsView(model: model)
+                    }
                 }
                 .task { model.gameCenter.start() }
                 .onChange(of: scenePhase) {

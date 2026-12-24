@@ -35,25 +35,46 @@ struct MenuOverlay: View {
                     .font(font(46, unit: unit, weight: .heavy))
                     .foregroundStyle(Color(uiColor: Palette.text))
                     .accessibilityAddTraits(.isHeader)
-                panel([bestText, targetText, "Tap to swim"], unit: unit)
+                panel([homeText, targetText, "Tap to swim"], unit: unit)
             } buttons: {
-                leaderboardButton(unit: unit)
+                VStack(spacing: 10 * unit) {
+                    button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
+                    HStack(spacing: 10 * unit) {
+                        button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
+                        button("Settings", icon: "gearshape.fill", opens: .settings, unit: unit)
+                    }
+                }
             }
         case .gameOver:
             layOut(unit: unit) {
-                panel([model.isNewBest ? "New best!" : bestText, targetText, "Tap to play again"], unit: unit)
+                panel([resultText, rankText, targetText, "Tap to play again"], unit: unit)
                     .accessibilityLabel(
-                        ["Score \(model.score)", model.isNewBest ? "New best!" : bestText, targetText]
+                        ["Score \(model.score)", resultText, rankText, targetText]
                             .compactMap { $0 }.joined(separator: ". "))
                     .accessibilityHint("Tap outside the buttons to play again")
             } buttons: {
-                leaderboardButton(unit: unit)
+                HStack(spacing: 10 * unit) {
+                    button("Leaderboard", icon: "trophy.fill", opens: .leaderboard, unit: unit)
+                    button("Ranks", icon: "star.fill", opens: .ranks, unit: unit)
+                }
             }
         }
     }
 
     private var bestText: String? {
         model.best > 0 ? "Best \(model.best)" : nil
+    }
+
+    private var homeText: String? {
+        bestText.map { "\(Rank.earned(by: model.best).name) · \($0)" }
+    }
+
+    private var resultText: String? {
+        model.isNewBest ? "New best!" : bestText
+    }
+
+    private var rankText: String? {
+        model.newRank.map { "New rank: \($0.name)" }
     }
 
     private var targetText: String? {
@@ -95,14 +116,18 @@ struct MenuOverlay: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func leaderboardButton(unit: Double) -> some View {
+    private func button(
+        _ title: String, icon: String, opens sheet: GameModel.Sheet, unit: Double
+    ) -> some View {
         Button {
-            model.isShowingLeaderboard = true
+            model.sheet = sheet
         } label: {
-            Label("Leaderboard", systemImage: "trophy.fill")
+            Label(title, systemImage: icon)
                 .font(font(17, unit: unit, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(Color(uiColor: Palette.sun))
-                .padding(.horizontal, 20 * unit)
+                .padding(.horizontal, 16 * unit)
                 .frame(minHeight: max(44, 44 * unit))
                 .background(Color(uiColor: Palette.text), in: .capsule)
         }

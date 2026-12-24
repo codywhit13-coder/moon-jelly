@@ -7,6 +7,8 @@ final class JellyNode: SKNode {
 
     private let bell = SKSpriteNode()
     private let tentacles = SKShapeNode()
+    private var color = JellyColor.turquoise
+    private var scale = 1.0
     private var happyPicture: SKTexture?
     private var crashedPicture: SKTexture?
 
@@ -28,25 +30,33 @@ final class JellyNode: SKNode {
     }
 
     func drawPictures(scale: Double) {
-        happyPicture = Self.bellPicture(hasCrashed: false, scale: scale)
-        crashedPicture = Self.bellPicture(hasCrashed: true, scale: scale)
+        self.scale = scale
+        happyPicture = Self.bellPicture(JellySkin(color), scale: scale)
+        crashedPicture = Self.bellPicture(.crashed, hasCrashed: true, scale: scale)
     }
 
-    func update(velocity: Double, time: Double, sincePulse: Double, hasCrashed: Bool) {
+    func wear(_ newColor: JellyColor) {
+        guard color != newColor else { return }
+        color = newColor
+        happyPicture = Self.bellPicture(JellySkin(color), scale: scale)
+    }
+
+    /// With `isCalm`, the jelly does not squash or sway.
+    func update(velocity: Double, time: Double, sincePulse: Double, hasCrashed: Bool, isCalm: Bool) {
         let lift = velocity / Config.maxFallSpeed
         zRotation = hasCrashed ? -0.35 : lift * 0.16
 
         // A pulse squeezes the bell, then it springs back.
-        let squeeze = exp(-sincePulse * 9) * cos(sincePulse * 18) * 0.16
+        let squeeze = isCalm ? 0 : exp(-sincePulse * 9) * cos(sincePulse * 18) * 0.16
         bell.xScale = 1 - squeeze
         bell.yScale = 1 + squeeze
         bell.texture = hasCrashed ? crashedPicture : happyPicture
 
-        tentacles.strokeColor = hasCrashed ? Palette.crashedTentacle : Palette.tentacle
-        tentacles.path = tentaclePath(lift: lift, time: time, narrowing: 1 - squeeze)
+        tentacles.strokeColor = (hasCrashed ? JellySkin.crashed : JellySkin(color)).tentacle
+        tentacles.path = Self.tentaclePath(lift: lift, time: isCalm ? 0 : time, narrowing: 1 - squeeze)
     }
 
-    private func tentaclePath(lift: Double, time: Double, narrowing: Double) -> CGPath {
+    private static func tentaclePath(lift: Double, time: Double, narrowing: Double) -> CGPath {
         let path = CGMutablePath()
         for (index, root) in [-10, -3.5, 3.5, 10].enumerated() {
             let length = (index.isMultiple(of: 3) ? 20 : 27) + lift * 6
@@ -62,48 +72,64 @@ final class JellyNode: SKNode {
         return path
     }
 
-    // MARK: Picture
+    // MARK: Pictures
 
-    private static func bellPicture(hasCrashed: Bool, scale: Double) -> SKTexture {
+    /// The whole jelly in every color, for the ranks screen.
+    static let portraits: [JellyColor: UIImage] = Dictionary(
+        uniqueKeysWithValues: JellyColor.allCases.map { ($0, portrait(JellySkin($0))) })
+
+    private static func portrait(_ skin: JellySkin) -> UIImage {
+        Pen.image(width: pictureSize, height: 64, scale: 5) { pen in
+            pen.context.translateBy(x: pictureSize / 2, y: 45)
+            pen.stroke(skin.tentacle, width: 2.6) {
+                $0.addPath(tentaclePath(lift: 0, time: 0, narrowing: 1))
+            }
+            drawBell(skin, hasCrashed: false, pen: pen)
+        }
+    }
+
+    private static func bellPicture(
+        _ skin: JellySkin, hasCrashed: Bool = false, scale: Double
+    ) -> SKTexture {
         Pen.picture(width: pictureSize, height: pictureSize, scale: scale) { pen in
             pen.context.translateBy(x: pictureSize / 2, y: pictureSize / 2)
-            let outline = bellOutline()
-            pen.clipped(to: outline) {
-                pen.verticalGradient(
-                    [
-                        (hasCrashed ? Palette.crashedBellTop : Palette.bellTop, 0),
-                        (hasCrashed ? Palette.crashedBellBottom : Palette.bellBottom, 1),
-                    ], from: 17, to: -14)
-            }
-            pen.stroke(Palette.bellLine, width: 1.4) { $0.addPath(outline) }
+            drawBell(skin, hasCrashed: hasCrashed, pen: pen)
+        }
+    }
 
-            let tilt = CGAffineTransform(translationX: -6, y: 9.5).rotated(by: 0.6)
-            pen.fill(UIColor.white.withAlphaComponent(0.55)) { path in
-                path.addEllipse(in: CGRect(x: -4.2, y: -2.2, width: 8.4, height: 4.4), transform: tilt)
+    private static func drawBell(_ skin: JellySkin, hasCrashed: Bool, pen: Pen) {
+        let outline = bellOutline()
+        pen.clipped(to: outline) {
+            pen.verticalGradient([(skin.bellTop, 0), (skin.bellBottom, 1)], from: 17, to: -14)
+        }
+        pen.stroke(skin.line, width: 1.4) { $0.addPath(outline) }
+
+        let tilt = CGAffineTransform(translationX: -6, y: 9.5).rotated(by: 0.6)
+        pen.fill(UIColor.white.withAlphaComponent(0.55)) { path in
+            path.addEllipse(in: CGRect(x: -4.2, y: -2.2, width: 8.4, height: 4.4), transform: tilt)
+        }
+        pen.dot(Palette.cheek, x: -4.5, y: -5, radius: 2.2)
+        pen.dot(Palette.cheek, x: 11.5, y: -5, radius: 2.2)
+        for eye in [-1.0, 8.0] {
+            if hasCrashed {
+                pen.line(
+                    Palette.face, from: CGPoint(x: eye - 2, y: 1.5), to: CGPoint(x: eye + 2, y: -2.5),
+                    width: 1.6)
+                pen.line(
+                    Palette.face, from: CGPoint(x: eye - 2, y: -2.5), to: CGPoint(x: eye + 2, y: 1.5),
+                    width: 1.6)
+            } else {
+                pen.dot(Palette.face, x: eye, y: 0, radius: 2.5)
+                pen.dot(.white, x: eye + 0.8, y: 0.9, radius: 0.9)
             }
-            pen.dot(Palette.cheek, x: -4.5, y: -5, radius: 2.2)
-            pen.dot(Palette.cheek, x: 11.5, y: -5, radius: 2.2)
-            for eye in [-1.0, 8.0] {
-                if hasCrashed {
-                    pen.line(
-                        Palette.face, from: CGPoint(x: eye - 2, y: 1.5), to: CGPoint(x: eye + 2, y: -2.5),
-                        width: 1.6)
-                    pen.line(
-                        Palette.face, from: CGPoint(x: eye - 2, y: -2.5), to: CGPoint(x: eye + 2, y: 1.5),
-                        width: 1.6)
-                } else {
-                    pen.dot(Palette.face, x: eye, y: 0, radius: 2.5)
-                    pen.dot(.white, x: eye + 0.8, y: 0.9, radius: 0.9)
-                }
-            }
-            pen.stroke(Palette.face, width: 1.5) { path in
-                if hasCrashed {
-                    path.addEllipse(in: CGRect(x: 1.9, y: -8.6, width: 3.2, height: 3.2))
-                } else {
-                    path.addArc(
-                        center: CGPoint(x: 3.5, y: -4), radius: 2.6, startAngle: 1.1 * .pi,
-                        endAngle: 1.9 * .pi, clockwise: false)
-                }
+        }
+        pen.stroke(Palette.face, width: 1.5) { path in
+            if hasCrashed {
+                path.addEllipse(in: CGRect(x: 1.9, y: -8.6, width: 3.2, height: 3.2))
+            } else {
+                path.addArc(
+                    center: CGPoint(x: 3.5, y: -4), radius: 2.6, startAngle: 1.1 * .pi,
+                    endAngle: 1.9 * .pi, clockwise: false)
             }
         }
     }

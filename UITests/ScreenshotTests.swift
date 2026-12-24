@@ -10,7 +10,7 @@ final class ScreenshotTests: XCTestCase {
         let orientations: [(UIDeviceOrientation, String)] =
             isPad ? [(.portrait, "portrait"), (.landscapeLeft, "landscape")] : [(.portrait, "portrait")]
 
-        for (orientation, name) in orientations {
+        for (index, (orientation, name)) in orientations.enumerated() {
             XCUIDevice.shared.orientation = orientation
             let app = XCUIApplication()
             // Stands in for a best score saved by an earlier run.
@@ -40,17 +40,48 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
 
-            // Made-up entries that only exist in test builds.
-            app.launchArguments += ["-sampleLeaderboard", "YES"]
+            // Made-up entries that only exist in test builds. This score unlocks every color but the last.
+            app.launchArguments = ["-bestScore", "120", "-sampleLeaderboard", "YES"]
             app.launch()
             app.buttons["Leaderboard"].firstMatch.tap()
             XCTAssertTrue(done.waitForExistence(timeout: 10))
             Thread.sleep(forTimeInterval: 1)
             saveScreenshot("\(name)-6-leaderboard")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+
+            app.buttons["Ranks"].firstMatch.tap()
+            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            let tide = rankButton("Tide", in: app)
+            tide.tap()
+            XCTAssertTrue(tide.isSelected)
+            XCTAssertFalse(rankButton("Moon", in: app).isEnabled)
+            saveScreenshot("\(name)-7-ranks")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+
+            app.buttons["Settings"].firstMatch.tap()
+            let sound = app.switches["Sound"].firstMatch
+            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            XCTAssertEqual(sound.value as? String, "1")
+            sound.switches.firstMatch.tap()
+            XCTAssertEqual(sound.value as? String, "0")
+            saveScreenshot("\(name)-8-settings")
+            app.terminate()
+
+            // The choices are still there after a restart.
+            app.launch()
+            app.buttons["Settings"].firstMatch.tap()
+            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            XCTAssertEqual(sound.value as? String, "0")
+            sound.switches.firstMatch.tap()
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            saveScreenshot("\(name)-9-violet-home")
             app.terminate()
 
             // A simulated player keeps swimming, so there are rocks and points to see.
-            app.launchArguments += ["-autoplay", "YES"]
+            app.launchArguments += ["-autoplay", "500"]
             app.launch()
             XCTAssertTrue(game.waitForExistence(timeout: 20))
             for shot in 1...2 {
@@ -58,7 +89,22 @@ final class ScreenshotTests: XCTestCase {
                 saveScreenshot("\(name)-4-swimming-\(shot)")
             }
             app.terminate()
+
+            // Swims to 10 points and sinks, which earns the second rank.
+            guard index == 0 else { continue }
+            app.launchArguments = ["-bestScore", "3", "-autoplay", "10"]
+            app.launch()
+            XCTAssertTrue(
+                app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "New rank: Ripple"))
+                    .firstMatch.waitForExistence(timeout: 120), app.debugDescription)
+            saveScreenshot("\(name)-10-new-rank")
+            app.terminate()
         }
+    }
+
+    @MainActor
+    private func rankButton(_ rank: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rank)).firstMatch
     }
 
     @MainActor

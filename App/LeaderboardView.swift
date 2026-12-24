@@ -10,12 +10,11 @@ struct LeaderboardView: View {
     }
 
     let gameCenter: GameCenter
-    @Environment(\.dismiss) private var dismiss
     @State private var board = Leaderboard.allTime
     @State private var content = Content.loading
 
     var body: some View {
-        NavigationStack {
+        MenuSheet(title: "Leaderboard") {
             VStack(spacing: 0) {
                 Picker("Leaderboard", selection: $board) {
                     ForEach(Leaderboard.allCases, id: \.self) { Text($0.title) }
@@ -25,20 +24,7 @@ struct LeaderboardView: View {
                 main
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color(uiColor: Palette.panel))
-            .navigationTitle("Leaderboard")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
         }
-        .fontDesign(.rounded)
-        .foregroundStyle(Color(uiColor: Palette.text))
-        .tint(Color(uiColor: Palette.text))
-        // The colors are chosen for a light background.
-        .preferredColorScheme(.light)
         .task(id: [board.rawValue, "\(gameCenter.status)"]) { await load() }
     }
 
@@ -135,10 +121,7 @@ struct LeaderboardView: View {
                 .monospacedDigit()
         }
         .font(.body.weight(row.isMe ? .bold : .medium))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(
-            row.isMe ? Color(uiColor: Palette.paleTurquoise) : Color(uiColor: Palette.waterTop), in: .rect(cornerRadius: 12))
+        .menuRow(isHighlighted: row.isMe)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "Rank \(row.rank), \(row.isMe ? "you" : row.name), \(row.score) points")

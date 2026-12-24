@@ -1,4 +1,4 @@
-/// Titles earned by the best score. Each will unlock a jelly color.
+/// Titles earned by the best score. Each unlocks a jelly color.
 public enum Rank: Int, CaseIterable, Sendable {
     case drifter, ripple, current, tide, undertow, moon
 

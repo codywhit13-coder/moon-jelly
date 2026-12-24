@@ -91,11 +91,13 @@ final class Scenery: SKNode {
         rightWall.texture = wall
     }
 
-    /// `distance` is how far the rocks have moved in total.
-    func update(distance: Double, time: Double) {
+    /// `distance` is how far the rocks have moved in total. With `isCalm`, only the sea floor moves.
+    func update(distance: Double, time: Double, isCalm: Bool) {
+        sand.scroll(to: distance)
+        for bubble in bubbles { bubble.isHidden = isCalm }
+        guard !isCalm else { return }
         for (strip, speed) in zip(reefs, Self.reefSpeeds) { strip.scroll(to: distance * speed) }
         surface.scroll(to: distance * Self.surfaceSpeed)
-        sand.scroll(to: distance)
 
         for (index, bubble) in bubbles.enumerated() {
             let number = Double(index)
@@ -120,6 +122,7 @@ private final class Strip: SKNode {
             addChild(copy)
         }
         copies[1].zPosition = 0.1
+        scroll(to: 0)
     }
 
     @available(*, unavailable)
