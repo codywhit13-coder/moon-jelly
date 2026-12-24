@@ -36,7 +36,7 @@ struct RanksView: View {
                         .font(.print(15, relativeTo: .subheadline))
                 }
                 Spacer()
-                picture("jelly-\(rank.color.rawValue)-1", isEarned: isEarned)
+                picture("portrait-\(rank.color.rawValue)", isEarned: isEarned)
                 Image(systemName: isWorn ? "checkmark.circle.fill" : isEarned ? "circle" : "lock.fill")
                     .font(.title3.bold())
                     .frame(width: 28)

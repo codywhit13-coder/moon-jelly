@@ -1,7 +1,7 @@
 import MoonJellyRules
 import SpriteKit
 
-/// The jelly: three drawings for each pulse, and thin tentacles that trail behind.
+/// The jelly: three drawings for each pulse, and tentacles that trail behind.
 final class JellyNode: SKNode {
     /// What the jelly is doing. Only for animation.
     struct Motion {
@@ -40,7 +40,7 @@ final class JellyNode: SKNode {
         body.zPosition = 0.3
         tentacles.zPosition = 0.1
         tentacleEdges.strokeColor = Palette.ink
-        for (node, width) in [(tentacleEdges, 4.4), (tentacles, 1.7)] {
+        for (node, width) in [(tentacleEdges, 5.2), (tentacles, 2.4)] {
             node.lineWidth = width
             node.lineCap = .round
             node.lineJoin = .round
@@ -138,8 +138,9 @@ final class JellyNode: SKNode {
         let path = CGMutablePath()
         for (index, root) in [-12, -4.6, 4.6, 12].enumerated() {
             let length = (index.isMultiple(of: 3) ? 26 : 33) + lift * 7
-            path.move(to: CGPoint(x: root * narrowing, y: -9))
-            for step in 1...8 {
+            // The top end is hidden behind the bell.
+            path.move(to: CGPoint(x: root * narrowing, y: -3))
+            for step in 0...8 {
                 let along = Double(step) / 8
                 let spread = root * (1 - lift * 0.35 * along) * narrowing
                 let trail = along * along * 11

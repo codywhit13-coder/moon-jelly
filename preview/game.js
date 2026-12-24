@@ -231,14 +231,14 @@ function drawJelly(y, calm) {
   const squash = calm ? 0 : isOver ? -0.2 * Math.exp(-sinceCrash * 12) : Math.exp(-since * 9) * Math.cos(since * 18) * 0.13;
   context.save();
   context.translate(Config.jellyX - knock, y + bob - (isOver ? fall : 0)); context.rotate(calm && !isOver ? 0 : tilt);
-  // Thin tentacles trail behind the drawn arms.
+  // The tentacles trail behind the bell.
   const lines = [-12, -4.6, 4.6, 12].map((root, i) => {
-    const points = [], length = (i % 3 ? 33 : 26) + velocity * 7, time = calm ? 0 : seconds;
+    const points = [[root * (1 - squash), -3]], length = (i % 3 ? 33 : 26) + velocity * 7, time = calm ? 0 : seconds;
     for (let n = 0; n <= 8; n++) { const t = n / 8; points.push([root * (1 - velocity * 0.35 * t) * (1 - squash) - t * t * 11 + Math.sin(time * 5.5 + i * 0.9 - t * 4) * 3.4 * t, -9 - t * length]); }
     return points;
   });
   context.lineCap = context.lineJoin = "round";
-  for (const [paint, thick] of [[Ink, 4.4], [isOver ? "#d8e2df" : { turquoise: "#8ff0dc", blue: "#a6d0ff", lime: "#e2f58d", violet: "#cbb4ff", pink: "#ffaad8", pearl: "#fbf6ff" }[color], 1.7]]) {
+  for (const [paint, thick] of [[Ink, 5.2], [isOver ? "#d8e2df" : { turquoise: "#8ff0dc", blue: "#a6d0ff", lime: "#e2f58d", violet: "#cbb4ff", pink: "#ffaad8", pearl: "#fbf6ff" }[color], 2.4]]) {
     context.strokeStyle = paint; context.lineWidth = thick;
     for (const points of lines) { context.beginPath(); context.moveTo(...points[0]); points.slice(1).forEach(p => context.lineTo(...p)); context.stroke(); }
   }
@@ -270,7 +270,7 @@ const Menus = {
   },
 };
 const Sheets = {
-  ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/sprites/jelly-${rank.color}-1.png" alt=""></button>`).join("")}</div>`,
+  ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/ui/portrait-${rank.color}.png" alt=""></button>`).join("")}</div>`,
   leaderboard: () => `<h2>Leaderboard</h2><div class="list">Real scores from Game Center appear here in the iPhone app.</div>`,
   settings: () => `<h2>Settings</h2><div class="list">Sound and vibration switches are here in the iPhone app.</div>`,
 };

@@ -393,23 +393,21 @@ function drawWall(c) {
 const JELLY = { size: 64, centerY: 36 };
 // The three drawings of one pulse: resting, squeezed, and gliding with the skirt thrown open.
 const POSES = [
-  { half: 17.5, top: 17.5, rim: 16, low: -9, flare: 0, arms: 1, spread: 1 },
-  { half: 15.4, top: 20, rim: 11.8, low: -12, flare: -2, arms: 1.15, spread: 0.6 },
-  { half: 18.4, top: 15.6, rim: 20, low: -6.5, flare: 3.4, arms: 0.9, spread: 1.45 },
+  { half: 17.5, top: 17.5, rim: 16, low: -9, flare: 0 },
+  { half: 15.4, top: 20, rim: 11.8, low: -12, flare: -2 },
+  { half: 18.4, top: 15.6, rim: 20, low: -6.5, flare: 3.4 },
 ];
-function drawJelly(c, paint, pose, crashed = false) {
+function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
   c.translate(JELLY.size / 2, JELLY.centerY);
-  const { half, top, rim, low, flare, arms, spread } = pose;
-  // Frilly arms under the bell.
-  for (const [root, length, width] of [[-6.4, 15, 3], [6.4, 15.5, 3], [0, 20, 3.6]]) {
-    const points = [], back = [];
-    for (let i = 0; i <= 9; i++) {
-      const t = i / 9, x = root * (1 + (spread - 1) * t) - t * t * 4 * spread, y = low + 1 - length * arms * t, side = width * (1 - t * 0.7);
-      points.push([x - side - (i % 2 ? 1.3 : -0.3), y]); back.unshift([x + side + (i % 2 ? -0.3 : 1.3), y]);
-    }
-    inked(c, smooth(points.concat(back)), gradient(c, 0, low, 0, low - 22, [[0, paint.shade], [0.35, paint.base], [1, paint.arm]]), 1.7, () => {
-      c.fillStyle = paint.light; gouge(c, root + 0.8, low - 1, length * arms * 0.8, -Math.PI / 2 - 0.12, 0.6);
+  const { half, top, rim, low, flare } = pose;
+  // The game draws moving tentacles behind the bell. Pictures that stand still get their own.
+  if (still) {
+    const lines = [-12, -4.6, 4.6, 12].map((root, i) => {
+      const points = [[root, -3]], length = i % 3 ? 24 : 18;
+      for (let n = 0; n <= 12; n++) { const t = n / 12; points.push([root - t * t * 7 + Math.sin(1.2 + i * 0.3 - t * 4.6) * 2.4 * t, -9 - t * length]); }
+      return { width: 2.4, points };
     });
+    inkedLines(c, lines, paint.arm, INK, 1.4);
   }
 
   const bell = new Path2D(), scallops = 5;
@@ -589,7 +587,8 @@ function allPictures() {
     files.push([`sprites/rock-upper-${i}.png`, picture(ROCK.width + ROCK.pad * 2, ROCK.height, 4, c => drawRock(c, i * 53 + 5, false))]);
   }
   for (const [name, paint] of Object.entries(JELLY_COLORS)) POSES.forEach((pose, i) => files.push([`sprites/jelly-${name}-${i + 1}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, pose))]));
-  files.push(["sprites/jelly-crashed.png", picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, CRASHED, POSES[0], true))]);
+  for (const [name, paint] of Object.entries(JELLY_COLORS)) files.push([`ui/portrait-${name}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, POSES[0], { still: true }))]);
+  files.push(["sprites/jelly-crashed.png", picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, CRASHED, POSES[0], { crashed: true }))]);
   for (const name in effects) files.push([`sprites/${name}.png`, picture(EFFECT, EFFECT, 6, effects[name])]);
   RANKS.forEach(([name], i) => files.push([`ui/seal-${name}.png`, picture(SEAL, SEAL, 5, c => drawSeal(c, i))]));
   for (const [name, ...paint] of [["main", "#45d3c4", "#d5fff0", "#1fa39f"], ["plain", "#ffe3b8", "#fffaf0", "#f0a67f"]])
