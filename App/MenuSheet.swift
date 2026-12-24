@@ -38,6 +38,8 @@ extension View {
     func menuRow(isHighlighted: Bool = false) -> some View {
         padding(.horizontal, 14)
             .padding(.vertical, 9)
+            // The empty space between the words and pictures can be tapped too.
+            .contentShape(.rect)
             .background {
                 if isHighlighted {
                     RoundedRectangle(cornerRadius: 12)
