@@ -30,13 +30,20 @@ final class GameViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        (view as? SKView)?.presentScene(scene)
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(pauseGame),
             name: UIApplication.willResignActiveNotification,
             object: nil
         )
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // The screen size and sharpness are known from here on.
+        guard let gameView = view as? SKView, gameView.scene == nil else { return }
+        scene.size = gameView.bounds.size
+        gameView.presentScene(scene)
     }
 
     override func viewDidAppear(_ animated: Bool) {

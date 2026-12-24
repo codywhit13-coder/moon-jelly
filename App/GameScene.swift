@@ -1,7 +1,7 @@
 import MoonJellyRules
 import SpriteKit
 
-/// Draws the current `GameState` with placeholder shapes. It makes no gameplay decisions.
+/// Draws the current `GameState`. It makes no gameplay decisions.
 final class GameScene: SKScene {
     private var game = GameState(seed: UInt64.random(in: .min ... .max))
     private var clock = StepClock()
@@ -9,28 +9,31 @@ final class GameScene: SKScene {
     private var isRunPaused = false
     private let bestScores = BestScoreStore()
     private var isNewBest = false
+    private let feedback = Feedback()
 
     /// Everything measured in play-area units. Scaled and centered as one piece.
     private let world = SKNode()
-    private let jelly = SKShapeNode(circleOfRadius: Config.jellyRadius + 2)
-    private let sand = SKSpriteNode(color: Palette.sand, size: .zero)
-    private let ceiling = SKSpriteNode(color: Palette.ceiling, size: .zero)
-    private let leftScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
-    private let rightScenery = SKSpriteNode(color: Palette.scenery, size: .zero)
-    private let message = PanelLabel(fontSize: 22, textColor: Palette.text, panelColor: Palette.panel)
-    private let scoreLabel = PanelLabel(fontSize: 30, textColor: Palette.text, panelColor: Palette.panel)
-    private let closeLabel = PanelLabel(fontSize: 17, textColor: Palette.text, panelColor: Palette.closePanel)
+    private let scenery = Scenery()
+    private let jelly = JellyNode()
+    private var rockPictures: [SKTexture] = []
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
+    private var bubblePicture: SKTexture?
+    private let message = PanelLabel(fontSize: 22, panelColor: Palette.panel)
+    private let scoreLabel = ScoreLabel()
+    private let closeLabel = PanelLabel(fontSize: 17, panelColor: Palette.closePanel)
 
-    /// Extra scenery height above and below the play area, in play-area units.
-    private var verticalMargin = 0.0
+    // Only for animation. None of this affects the rules.
+    private var animationTime = 0.0
+    private var timeSincePulse = 10.0
+    private var distance = 0.0
+    /// Time left until the pictures are redrawn for a new window size.
+    private var redrawDelay = 0.0
 
     override init(size: CGSize) {
         super.init(size: size)
         scaleMode = .resizeFill
-        backgroundColor = Palette.water
+        backgroundColor = Palette.waterLow
         buildWorld()
-        layOut()
     }
 
     @available(*, unavailable)
@@ -48,68 +51,102 @@ final class GameScene: SKScene {
     func playerInput() {
         if isRunPaused {
             isRunPaused = false
+            world.isPaused = false
             clock.reset()
         }
-        game.pulse()
+        guard game.pulse() else { return }
+        timeSincePulse = 0
+        feedback.tap()
+        for offset in [-7.0, 1, 6] { addBubble(x: offset, y: -14) }
     }
 
     func pauseRun() {
-        if game.phase == .running { isRunPaused = true }
+        guard game.phase == .running else { return }
+        isRunPaused = true
+        world.isPaused = true
     }
 
     // MARK: Frame loop
 
     override func update(_ currentTime: TimeInterval) {
-        let frameTime = currentTime - (lastFrameTime ?? currentTime)
+        let passed = min(max(currentTime - (lastFrameTime ?? currentTime), 0), Config.maxFrameTime)
         lastFrameTime = currentTime
+        redrawIfNeeded(after: passed)
         if !isRunPaused {
-            for _ in 0..<clock.advance(by: frameTime) {
-                if let event = game.step() { respond(to: event) }
-            }
+            #if DEBUG
+                autoplay()
+            #endif
+            advance(by: passed)
         }
         draw()
     }
 
+    private func advance(by passed: Double) {
+        animationTime += passed
+        timeSincePulse += passed
+        // A gentle drift before the first tap.
+        if game.phase == .ready { distance += passed * 20 }
+
+        for _ in 0..<clock.advance(by: passed) {
+            if game.phase == .running { distance += game.reef.speed * Config.timestep }
+            if let event = game.step() { respond(to: event) }
+        }
+    }
+
     private func respond(to event: GameEvent) {
+        feedback.respond(to: event)
         switch event {
         case .point: break
         case .closeShave: showCloseShave()
-        case .crash: isNewBest = bestScores.record(game.score)
+        case .crash:
+            isNewBest = bestScores.record(game.score)
+            for _ in 0..<9 { addBubble(x: .random(in: -14...14), y: .random(in: -12...12)) }
         }
     }
 
     private func showCloseShave() {
         closeLabel.show("Close! +\(Config.closeGapPoints)")
         // Above the jelly, but never on top of the score.
-        let y = min(game.jelly.y + 42, Config.playHeight - 90)
+        let y = min(game.jelly.y + 44, Config.playHeight - 94)
         closeLabel.position = CGPoint(x: Config.jellyX, y: y)
         closeLabel.alpha = 1
         closeLabel.removeAllActions()
         closeLabel.run(.sequence([.wait(forDuration: 0.5), .fadeOut(withDuration: 0.25)]))
     }
 
-    // MARK: Drawing
+    /// A small bubble that drifts up and away. The position is relative to the jelly.
+    private func addBubble(x: Double, y: Double) {
+        let bubble = SKSpriteNode(texture: bubblePicture)
+        let size = Double.random(in: 3...7)
+        bubble.size = CGSize(width: size, height: size)
+        bubble.position = CGPoint(x: Config.jellyX + x, y: game.jelly.y + y)
+        bubble.zPosition = 7
+        world.addChild(bubble)
+        let drift = SKAction.moveBy(x: -56, y: .random(in: 8...40), duration: 0.8)
+        bubble.run(.sequence([.group([drift, .fadeOut(withDuration: 0.8)]), .removeFromParent()]))
+    }
+
+    #if DEBUG
+        /// A simulated player for screenshots, started with `-autoplay YES`.
+        private let isAutoplaying = UserDefaults.standard.bool(forKey: "autoplay")
+
+        private func autoplay() {
+            guard isAutoplaying, let rock = game.reef.nextRock else { return }
+            let isLow = game.jelly.y + game.jelly.velocity * 0.04 < rock.gapBottom + 27
+            if game.phase != .running || (isLow && timeSincePulse > 0.1) { playerInput() }
+        }
+    #endif
+
+    // MARK: Layout
 
     private func buildWorld() {
         addChild(world)
-
-        for node in [sand, ceiling, leftScenery, rightScenery] {
-            node.anchorPoint = .zero
-            world.addChild(node)
-        }
-        sand.zPosition = 2
-        ceiling.zPosition = 0
-        leftScenery.zPosition = 10
-        rightScenery.zPosition = 10
-
-        jelly.fillColor = Palette.jelly
-        jelly.strokeColor = .white
-        jelly.lineWidth = 1.5
-        jelly.zPosition = 3
+        world.addChild(scenery)
+        jelly.zPosition = 8
         world.addChild(jelly)
 
         message.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight * 0.76)
-        scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 34)
+        scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 38)
         closeLabel.alpha = 0
         for label in [message, scoreLabel, closeLabel] {
             label.zPosition = 11
@@ -117,48 +154,64 @@ final class GameScene: SKScene {
         }
     }
 
+    override func didMove(to view: SKView) {
+        super.didMove(to: view)
+        layOut()
+        drawPictures()
+    }
+
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
+        guard view != nil, size != oldSize else { return }
         layOut()
+        // Drawing takes a moment, so wait until the window stops changing.
+        redrawDelay = 0.2
     }
 
     private func layOut() {
         let layout = PlayAreaLayout(screenWidth: size.width, screenHeight: size.height)
         world.setScale(layout.scale)
         world.position = CGPoint(x: layout.originX, y: layout.originY)
-        verticalMargin = layout.verticalMargin
-
-        let side = layout.sideMargin
-        // Two extra units hide thin edges caused by rounding.
-        let bottom = -verticalMargin - 2
-        let fullHeight = Config.playHeight + verticalMargin * 2 + 4
-        sand.position = CGPoint(x: 0, y: bottom)
-        sand.size = CGSize(width: Config.playWidth, height: Config.floorHeight - bottom)
-        ceiling.position = CGPoint(x: 0, y: Config.playHeight)
-        ceiling.size = CGSize(width: Config.playWidth, height: verticalMargin)
-
-        // These cover rocks outside the play area, so a wider screen never shows more of what is coming.
-        leftScenery.position = CGPoint(x: -side - 2, y: bottom)
-        leftScenery.size = CGSize(width: side + 2, height: fullHeight)
-        rightScenery.position = CGPoint(x: Config.playWidth, y: bottom)
-        rightScenery.size = CGSize(width: max(side, Config.rockSpacing), height: fullHeight)
+        scenery.layOut(sideMargin: layout.sideMargin, verticalMargin: layout.verticalMargin)
     }
+
+    private func redrawIfNeeded(after passed: Double) {
+        guard redrawDelay > 0 else { return }
+        redrawDelay -= passed
+        if redrawDelay <= 0 { drawPictures() }
+    }
+
+    /// Draws every picture at the exact size it appears on this screen.
+    private func drawPictures() {
+        guard let view else { return }
+        let scale = world.xScale * max(1, view.traitCollection.displayScale)
+        scenery.drawPictures(scale: scale)
+        jelly.drawPictures(scale: scale)
+        rockPictures = Art.rocks(scale: scale)
+        bubblePicture = Art.bubble(scale: scale)
+    }
+
+    // MARK: Drawing
 
     private func draw() {
         // Draw between the last two steps, so motion stays smooth at any frame rate.
         let blend = game.phase == .running ? clock.blend : 1
+        let behind = game.reef.speed * Config.timestep * (1 - blend)
         let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
         jelly.position = CGPoint(x: Config.jellyX, y: y)
-        jelly.fillColor = game.phase == .over ? Palette.crashedJelly : Palette.jelly
-
-        let rockOffset = game.reef.speed * Config.timestep * (1 - blend)
-        drawRocks(offset: rockOffset)
+        jelly.update(
+            velocity: game.jelly.velocity, time: animationTime, sincePulse: timeSincePulse,
+            hasCrashed: game.phase == .over)
+        scenery.update(distance: max(0, distance - behind), time: animationTime)
+        drawRocks(offset: behind)
 
         message.show(messageText)
-        scoreLabel.show(game.phase == .ready ? "" : "\(game.score)")
+        scoreLabel.isHidden = game.phase == .ready
+        scoreLabel.show(game.score)
     }
 
     private func drawRocks(offset: Double) {
+        guard !rockPictures.isEmpty else { return }
         while rockNodes.count < game.reef.rocks.count { addRockNodes() }
 
         for (index, nodes) in rockNodes.enumerated() {
@@ -168,25 +221,31 @@ final class GameScene: SKScene {
             guard isUsed else { continue }
 
             let rock = game.reef.rocks[index]
-            let x = rock.left + offset
-            nodes.lower.position = CGPoint(x: x, y: 0)
-            nodes.lower.size = CGSize(width: Config.rockWidth, height: rock.gapBottom)
-            nodes.upper.position = CGPoint(x: x, y: rock.gapTop)
-            nodes.upper.size = CGSize(
-                width: Config.rockWidth,
-                height: Config.playHeight + verticalMargin - rock.gapTop
-            )
+            let center = rock.left + Config.rockWidth / 2 + offset
+            let picture = rockPictures[rock.number % rockPictures.count]
+            // Mirroring makes neighbors look different.
+            let mirror: CGFloat = rock.number.isMultiple(of: 2) ? 1 : -1
+            nodes.lower.texture = picture
+            nodes.lower.xScale = mirror
+            nodes.lower.position = CGPoint(x: center, y: rock.gapBottom + Art.rockPad)
+            nodes.upper.texture = picture
+            nodes.upper.xScale = -mirror
+            nodes.upper.position = CGPoint(x: center, y: rock.gapTop - Art.rockPad)
         }
     }
 
     private func addRockNodes() {
-        let lower = SKSpriteNode(color: Palette.rock, size: .zero)
-        let upper = SKSpriteNode(color: Palette.rock, size: .zero)
+        let size = CGSize(width: Art.rockWidth, height: Art.rockHeight)
+        let lower = SKSpriteNode(color: .clear, size: size)
+        let upper = SKSpriteNode(color: .clear, size: size)
         for node in [lower, upper] {
-            node.anchorPoint = .zero
-            node.zPosition = 1
+            // The picture hangs from the edge of the opening.
+            node.anchorPoint = CGPoint(x: 0.5, y: 1)
+            node.zPosition = 5
             world.addChild(node)
         }
+        // Upside down, so it grows upward.
+        upper.yScale = -1
         rockNodes.append((lower, upper))
     }
 
@@ -198,17 +257,4 @@ final class GameScene: SKScene {
         case .over: return (isNewBest ? "New best!" : "Best \(bestScores.best)") + "\nTap to play again"
         }
     }
-}
-
-private enum Palette {
-    static let water = SKColor(red: 0.98, green: 0.66, blue: 0.55, alpha: 1)
-    static let ceiling = SKColor(red: 0.99, green: 0.76, blue: 0.65, alpha: 1)
-    static let sand = SKColor(red: 0.62, green: 0.36, blue: 0.40, alpha: 1)
-    static let rock = SKColor(red: 0.29, green: 0.13, blue: 0.27, alpha: 1)
-    static let scenery = SKColor(red: 0.80, green: 0.46, blue: 0.45, alpha: 1)
-    static let jelly = SKColor(red: 0.25, green: 0.78, blue: 0.76, alpha: 1)
-    static let crashedJelly = SKColor(red: 0.62, green: 0.70, blue: 0.72, alpha: 1)
-    static let text = SKColor(red: 0.29, green: 0.13, blue: 0.27, alpha: 1)
-    static let panel = SKColor(red: 1.00, green: 0.93, blue: 0.87, alpha: 0.94)
-    static let closePanel = SKColor(red: 0.62, green: 0.94, blue: 0.90, alpha: 0.96)
 }
