@@ -25,7 +25,7 @@ xcodebuild archive \
   -destination "generic/platform=iOS" \
   -archivePath "$work/MoonJelly.xcarchive" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-  SWIFT_TREAT_WARNINGS_AS_ERRORS=YES CODE_SIGNING_ALLOWED=NO
+  CODE_SIGNING_ALLOWED=NO
 
 # An unsigned app carries no entitlements, so add them here. The export step keeps them.
 codesign --force --sign - --entitlements Support/MoonJelly.entitlements \

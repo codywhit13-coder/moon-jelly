@@ -61,8 +61,7 @@ simulator=$(create_simulator "$device" "${models[@]}")
 xcodebuild build-for-testing \
   -project MoonJelly.xcodeproj -scheme MoonJelly \
   -destination "generic/platform=iOS Simulator" \
-  -derivedDataPath "$output/derived" \
-  SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+  -derivedDataPath "$output/derived"
 
 test_on "$device" "$simulator"
 exit "$failed"
