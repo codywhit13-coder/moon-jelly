@@ -68,7 +68,10 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(done.waitForExistence(timeout: 10))
             let tide = rankButton("Tide", in: app)
             tide.tap()
-            XCTAssertTrue(tide.isSelected)
+            let isChosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tide)
+            wait(for: [isChosen], timeout: 5)
+            // Let the pressed look fade before the picture.
+            Thread.sleep(forTimeInterval: 0.5)
             XCTAssertFalse(rankButton("Moon", in: app).isEnabled)
             saveScreenshot("\(name)-7-ranks")
             done.tap()

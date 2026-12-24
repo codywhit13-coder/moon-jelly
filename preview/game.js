@@ -49,7 +49,7 @@ function input() {
   for (let i = 0; i < 3; i++) emit("bubble", { x: random(-8, 8), y: -18, vx: random(-85, -45), vy: random(-40, 30), size: random(4, 8), life: 0.8, lift: 90 });
 }
 function pause() { if (game.phase === "running") paused = true; }
-function goHome() { if (game.phase === "running") finish(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; }
+function goHome() { if (game.phase === "running") finish(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; particles = []; popups = []; }
 function finish() {
   const oldRank = rankFor(best);
   isNewBest = game.score > best;
@@ -270,7 +270,7 @@ const Menus = {
   },
 };
 const Sheets = {
-  ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "Your first rank"}</small></span><img src="/assets/sprites/jelly-${rank.color}-1.png" alt=""></button>`).join("")}</div>`,
+  ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/sprites/jelly-${rank.color}-1.png" alt=""></button>`).join("")}</div>`,
   leaderboard: () => `<h2>Leaderboard</h2><div class="list">Real scores from Game Center appear here in the iPhone app.</div>`,
   settings: () => `<h2>Settings</h2><div class="list">Sound and vibration switches are here in the iPhone app.</div>`,
 };
