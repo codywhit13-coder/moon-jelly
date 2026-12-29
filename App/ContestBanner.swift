@@ -7,6 +7,8 @@ struct ContestBanner: View {
     /// Points per play-area unit.
     var unit = 1.0
     var textSize = 1.0
+    /// Shows a prize that is waiting instead of the clock.
+    var announcesPrize = false
 
     /// Starts on a whole second, so the clock never skips one.
     var body: some View {
@@ -20,7 +22,7 @@ struct ContestBanner: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
-                if let end = contest.phase(at: moment.date)?.end {
+                if !hasPrize, let end = contest.phase(at: moment.date)?.end {
                     clock(ContestSchedule.countdown(from: contest.serverTime(at: moment.date), to: end))
                 }
             }
@@ -39,16 +41,23 @@ struct ContestBanner: View {
         }
     }
 
+    private var hasPrize: Bool {
+        guard announcesPrize, let prize = contest.me?.prize else { return false }
+        return prize.state != .claimed
+    }
+
     private func isPractice(at date: Date) -> Bool {
         if case .practice? = contest.phase(at: date) { true } else { false }
     }
 
     private func title(at date: Date) -> String {
-        isPractice(at: date) ? "Weekly \(contest.prize) Cash Leaderboard" : "Weekly \(contest.prize) contest"
+        if hasPrize { return "You won \(contest.prize)!" }
+        return isPractice(at: date) ? "Weekly \(contest.prize) Cash Leaderboard" : "Weekly \(contest.prize) contest"
     }
 
     private func detail(at date: Date) -> String {
-        switch contest.phase(at: date) {
+        if hasPrize { return "Tap here with your parent or guardian." }
+        return switch contest.phase(at: date) {
         case .practice?: "Launches \(contest.schedule?.launchDay ?? "soon")!"
         case .live?: "This week ends in"
         case nil: "Connect to the internet to see it"
@@ -57,7 +66,7 @@ struct ContestBanner: View {
 
     /// VoiceOver would never finish reading a clock that changes every second.
     private func label(at date: Date) -> String {
-        guard let end = contest.phase(at: date)?.end else { return "\(title(at: date)). \(detail(at: date))" }
+        guard !hasPrize, let end = contest.phase(at: date)?.end else { return "\(title(at: date)). \(detail(at: date))" }
         if isPractice(at: date) { return "\(title(at: date)). \(detail(at: date)) Scores are for practice until then." }
         return "\(title(at: date)). This week ends \(end.formatted(date: .complete, time: .shortened))."
     }

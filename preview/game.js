@@ -254,7 +254,7 @@ const Menus = {
   home() {
     const rank = rankFor(best), next = nextRank(best);
     return `<img class="title" src="${title.picture}" alt="${title.name}">
-      <button class="contest" data-sheet="leaderboard">${contestBanner()}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
+      <button class="contest" data-sheet="leaderboard">${contestBanner(true)}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
       <button class="wide rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b><small>${best ? `Best ${best}${next ? ". " : ""}` : ""}${next ? `Next: ${next.name} at ${next.score}` : ""}</small></span></span></button>
       <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="settings"><span>Settings</span></button></div>`;
   },

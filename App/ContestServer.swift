@@ -12,11 +12,12 @@ enum ContestProblem: Error, Equatable {
             return "Can't reach the contest. Check your internet connection and try again."
         }
         return switch reason {
-        case "nickname_not_allowed": "That nickname can't be used. Pick 3 to 14 letters or numbers."
-        case "nickname_taken": "Someone already has that nickname. Try another one."
+        case "nickname_not_allowed": "That name can't be used. Pick another one."
+        case "nickname_taken": "Someone already has that name, so here's a new one."
         case "must_accept_rules": "The rules have changed. Update the game to enter."
         case "email_not_valid": "That doesn't look like an email address."
-        case "email_in_use": "Another player already uses that address."
+        case "adult_must_claim": "Only an adult can claim the prize."
+        case "no_prize": "This prize can't be claimed any more."
         case "email_unavailable": "We can't send emails right now. Try again later."
         case "too_many_codes": "Too many codes were sent. Try again later."
         case "code_is_wrong": "That code isn't right. Check the email and try again."
@@ -38,6 +39,10 @@ struct ContestServer: Sendable {
         let isEligible = true
         let acceptsRules: String
     }
+    private struct Claim: Encodable {
+        let email: String
+        let isAdult = true
+    }
     private struct Ticket: Decodable { let token: String }
 
     func page(token: String?) async throws -> ContestPage {
@@ -55,12 +60,13 @@ struct ContestServer: Sendable {
         let _: Ignored = try await send("PATCH", "me", token: token, body: ["nickname": nickname])
     }
 
-    func sendCode(to email: String, token: String) async throws {
-        let _: Ignored = try await send("POST", "me/email", token: token, body: ["email": email])
+    /// Sends a code to the adult who claims the prize.
+    func startClaim(email: String, token: String) async throws {
+        let _: Ignored = try await send("POST", "me/claim", token: token, body: Claim(email: email))
     }
 
-    func confirm(code: String, token: String) async throws {
-        let _: Ignored = try await send("POST", "me/email/code", token: token, body: ["code": code])
+    func finishClaim(code: String, token: String) async throws {
+        let _: Ignored = try await send("POST", "me/claim/code", token: token, body: ["code": code])
     }
 
     func submit(_ run: ContestRun, token: String) async throws {

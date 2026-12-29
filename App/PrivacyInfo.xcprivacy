@@ -7,7 +7,7 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<!-- Only for players who enter the contest: a nickname, an optional email address, and scores. -->
+	<!-- Only for the contest: a made-up name and scores, and the email address of the adult who claims a prize. -->
 	<array>
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>

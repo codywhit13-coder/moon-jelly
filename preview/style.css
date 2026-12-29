@@ -109,12 +109,16 @@ button:focus-visible { outline: calc(3 * var(--u)) solid var(--paper); outline-o
 .score-row.marked { background: #a4ecdc; border-color: var(--ink); }
 .score-row span:first-child { min-width: calc(34 * var(--u)); }
 .score-row span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-row small { line-height: 1; }
 .score-row img { width: calc(38 * var(--u)); margin: calc(-6 * var(--u)) 0; }
 .entry { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(12 * var(--u)); }
 .entry > span { flex: 1; }
 .entry button { flex: none; }
 .form p { margin: 0 0 calc(12 * var(--u)); }
 .field { display: block; margin-top: calc(12 * var(--u)); }
+.field .name { display: block; margin: calc(6 * var(--u)) 0 calc(8 * var(--u)); padding: calc(10 * var(--u)) calc(6 * var(--u)); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); background: #a4ecdc; font-size: calc(22 * var(--u)); text-align: center; white-space: nowrap; }
+.field .wide { margin-top: 0; }
+.prize > span { display: block; padding: calc(8 * var(--u)) calc(6 * var(--u)); }
 .field input { display: block; width: 100%; height: calc(44 * var(--u)); margin: calc(4 * var(--u)) 0; padding: 0 calc(12 * var(--u)); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); background: #fff; color: var(--ink); font: calc(17 * var(--u)) system-ui, sans-serif; user-select: text; }
 .check { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); margin-top: calc(12 * var(--u)); cursor: pointer; }
 .check input { appearance: none; flex: none; position: relative; width: calc(51 * var(--u)); height: calc(31 * var(--u)); margin: 0; border-radius: calc(16 * var(--u)); background: #cdb6b0; cursor: pointer; }

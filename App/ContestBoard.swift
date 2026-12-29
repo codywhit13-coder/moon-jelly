@@ -10,6 +10,7 @@ struct ContestBoard: View {
         ScrollView {
             VStack(spacing: 14) {
                 ContestBanner(contest: contest, unit: 1.1, textSize: min(textSize, 1.25))
+                prize
                 entry
                 scores
                 winners
@@ -30,16 +31,29 @@ struct ContestBoard: View {
     }
 
     @ViewBuilder
+    private var prize: some View {
+        if let prize = contest.me?.prize {
+            NavigationLink {
+                ClaimView(contest: contest)
+            } label: {
+                VStack(spacing: 2) {
+                    Text(prize.state == .claimed ? "Your \(contest.prize) prize is claimed" : "You won \(contest.prize)!")
+                        .font(.print(20))
+                    if prize.state != .claimed { Hint("Get your parent or guardian to claim it.") }
+                }
+                .frame(maxWidth: .infinity, minHeight: 62)
+            }
+            .buttonStyle(PlaqueButtonStyle(kind: .main))
+        }
+    }
+
+    @ViewBuilder
     private var entry: some View {
         if let me = contest.me {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Playing as \(me.nickname)")
-                    if me.isBanned {
-                        detail(ContestProblem.refused("banned").text)
-                    } else if me.email != .verified {
-                        detail("Add an email so we can reach you if you win.")
-                    }
+                    if me.isBanned { detail(ContestProblem.refused("banned").text) }
                 }
                 Spacer(minLength: 0)
                 NavigationLink {
@@ -139,8 +153,12 @@ struct ScoreRow: View {
             } else {
                 Text("\(rank)").frame(minWidth: 40, alignment: .leading)
             }
-            Text(isMe ? "\(name) (you)" : name)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if isMe { Hint("You") }
+            }
             Spacer()
             Text("\(score)")
         }

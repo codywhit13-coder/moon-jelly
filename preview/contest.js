@@ -1,19 +1,29 @@
 "use strict";
-// The contest's screens, with made-up players and no server. App/ContestBoard.swift, EntryView.swift and
-// RulesView.swift draw the same ones. ?now=2027-01-05T18:00:00Z shows another moment.
-const contest = { version: 0, launch: 0, prize: "", launchDay: "", rules: null, me: null, tab: "weekly", back: null, problem: "", agrees: {} };
+// The contest's screens, with made-up players and no server. App/ContestBoard.swift, EntryView.swift, ClaimView.swift
+// and RulesView.swift draw the same ones. ?now=2027-01-05T18:00:00Z shows another moment.
+const contest = { version: 0, launch: 0, prize: "", launchDay: "", rules: null, names: null, name: "", me: null, tab: "weekly", back: null, problem: "", agrees: {} };
 const contestKind = document.getElementById("contest");
 const wantedTime = Date.parse(new URLSearchParams(location.search).get("now"));
 const clockError = Number.isNaN(wantedTime) ? 0 : wantedTime - Date.now();
-const contestTime = () => Date.now() + clockError + (contestKind.value === "live" && Date.now() + clockError < contest.launch ? 14 * 86_400_000 : 0);
+const contestTime = () => Date.now() + clockError + (["live", "won"].includes(contestKind.value) && Date.now() + clockError < contest.launch ? 14 * 86_400_000 : 0);
 const redraw = () => { contest.version++; };
-contestKind.addEventListener("change", () => { redraw(); contestKind.blur(); });
+contestKind.addEventListener("change", () => {
+  // A finished week that this player won, once the organizer has checked the run.
+  if (contestKind.value === "won") contest.me = { nickname: contest.me?.nickname ?? randomName(), prize: "offered" };
+  else if (contest.me) contest.me.prize = null;
+  if (sheet === "claim") ContestActions.close();
+  redraw(); contestKind.blur();
+});
+const oneOf = words => words[Math.floor(Math.random() * words.length)];
+const randomName = () => `${oneOf(contest.names.first)} ${oneOf(contest.names.second)} ${1 + Math.floor(Math.random() * 68)}`;
+const hasPrize = () => ["offered", "codeSent"].includes(contest.me?.prize);
 
 const contestReady = Promise.all([
   fetch("/Support/Contest.xcconfig").then(answer => answer.text()), fetch("/assets/OfficialRules.json").then(answer => answer.json()),
-]).then(([settings, rules]) => {
+  fetch("/assets/ContestNames.json").then(answer => answer.json()),
+]).then(([settings, rules, names]) => {
   const read = name => settings.match(new RegExp(`^${name} = (.+)$`, "m"))[1].trim();
-  contest.launch = launchTime(read("CONTEST_LAUNCH")); contest.prize = `$${read("CONTEST_PRIZE_DOLLARS")}`; contest.rules = rules;
+  contest.launch = launchTime(read("CONTEST_LAUNCH")); contest.prize = `$${read("CONTEST_PRIZE_DOLLARS")}`; contest.rules = rules; contest.names = names; contest.name = randomName();
   contest.launchDay = new Date(contest.launch).toLocaleDateString("en-US", { timeZone: ZONE, year: "numeric", month: "short", day: "numeric" });
   redraw();
 });
@@ -32,8 +42,9 @@ function countdown() {
   const clock = [rest / 3600, rest / 60 % 60, rest % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
   return `${days ? `<small>${days} ${days === 1 ? "day" : "days"}</small>` : ""}<b>${[...clock].map(letter => `<i${letter === ":" ? ' class="colon"' : ""}>${letter}</i>`).join("")}</b>`;
 }
-function contestBanner() {
+function contestBanner(announcesPrize = false) {
   const phase = contestPhase();
+  if (announcesPrize && hasPrize()) return `<span class="banner"><span>You won ${contest.prize}!<br>Tap here with your parent or guardian.</span></span>`;
   const [first, second] = !phase ? [`Weekly ${contest.prize} contest`, "Connect to the internet to see it"]
     : phase.isPractice ? [`Weekly ${contest.prize} Cash Leaderboard`, `Launches ${contest.launchDay}!`] : [`Weekly ${contest.prize} contest`, "This week ends in"];
   return `<span class="banner"><span>${first}<br>${second}</span><span class="clock" aria-hidden="true"></span></span>`;
@@ -50,9 +61,10 @@ setInterval(tickContest, 200);
 // MARK: Sheets
 
 const safe = text => String(text).replace(/[&<>"]/g, letter => `&#${letter.charCodeAt(0)};`);
-const scoreRow = ({ rank, name, score, isMe, isWinner }) => `<div class="score-row${isMe || isWinner ? " marked" : ""}">${isWinner ? `<img src="/assets/ui/seal-moon.png" alt="Weekly winner">` : `<span>${rank}</span>`}<span>${safe(name)}${isMe ? " (you)" : ""}</span><span>${score}</span></div>`;
+const scoreRow = ({ rank, name, score, isMe, isWinner }) => `<div class="score-row${isMe || isWinner ? " marked" : ""}">${isWinner ? `<img src="/assets/ui/seal-moon.png" alt="Weekly winner">` : `<span>${rank}</span>`}<span>${safe(name)}${isMe ? "<small>You</small>" : ""}</span><span>${score}</span></div>`;
 const rulesLink = `<button class="link" data-action="openRules">Official rules and eligibility</button>`;
 const sample = (count, first, step) => Array.from({ length: count }, (_, i) => scoreRow({ rank: i + 1, name: `Test player ${i + 1}`, score: first - i * step, isWinner: count === 3 && !i })).join("");
+const toggle = (name, words) => `<label class="check"><span>${words}</span><input type="checkbox" role="switch" name="${name}" ${contest.agrees[name] ? "checked" : ""}></label>`;
 const problemText = () => contest.problem ? `<p class="problem" role="alert">${contest.problem}</p>` : "";
 
 const ContestSheets = {
@@ -60,24 +72,31 @@ const ContestSheets = {
     const isWeekly = contest.tab === "weekly", tab = (name, words) => `<button class="${contest.tab === name ? "main held" : ""}" data-action="tab" data-tab="${name}" aria-pressed="${contest.tab === name}"><span>${words}</span></button>`;
     const isLive = contestPhase()?.isPractice === false, gameCenter = `<p class="note">Real scores from Game Center appear here in the iPhone app.</p>`;
     const board = `${contestBanner()}
-      ${contest.me ? `<div class="entry"><span>Playing as ${safe(contest.me.nickname)}<small>${contest.me.email === "verified" ? "" : "Add an email so we can reach you if you win."}</small></span><button data-action="openEntry"><span>My entry</span></button></div>` : `<button class="wide main" data-action="openEntry"><span>Enter for free</span></button>`}
+      ${contest.me?.prize ? `<button class="wide main prize" data-action="openClaim"><span>${hasPrize() ? `You won ${contest.prize}!<small>Get your parent or guardian to claim it.</small>` : `Your ${contest.prize} prize is claimed`}</span></button>` : ""}
+      ${contest.me ? `<div class="entry"><span>Playing as ${contest.me.nickname}</span><button data-action="openEntry"><span>My entry</span></button></div>` : `<button class="wide main" data-action="openEntry"><span>Enter for free</span></button>`}
       <h3>${isLive ? "This week" : "Practice scores"}</h3>${sample(25, 174, 6)}${contest.me ? `<p class="dots">…</p>${scoreRow({ rank: 41, name: contest.me.nickname, score: 12, isMe: true })}` : ""}
       ${isLive ? `<h3>Weekly winners</h3><p class="week">Week of ${contest.launchDay}</p>${sample(3, 130, 20)}` : ""}${rulesLink}`;
     return `<h2>Leaderboard</h2><div class="row tabs">${tab("weekly", "This week")}${tab("allTime", "All time")}</div>
       <div class="list">${!isWeekly ? gameCenter : contestKind.value === "offline" ? contestBanner() + rulesLink + gameCenter : board}</div>`;
   },
   entry() {
-    const toggle = (name, words) => `<label class="check"><span>${words}</span><input type="checkbox" role="switch" name="${name}" ${contest.agrees[name] ? "checked" : ""}></label>`;
-    const field = (name, words, hint, more = "") => `<label class="field">${words}<input name="${name}" autocomplete="off" ${more}><small>${hint}</small></label>`;
-    const nickname = field("nickname", "Nickname", "Everyone can see it. Don't use your real name.", contest.me ? `placeholder="${safe(contest.me.nickname)}"` : "");
-    return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me
-      ? `${nickname}<button class="wide main" data-action="rename"><span>Change nickname</span></button>
-        ${contest.me.email === "verified" ? `<p>Contact email<small>Confirmed. We'll only use it if you win.</small></p>` : `${field("email", "Contact email (optional)", "Only used to reach you if you win. Without it, we can't send you the prize.", 'type="email"')}<button class="wide main" data-action="sendCode"><span>${contest.me.email === "none" ? "Send me a code" : "Send a new code"}</span></button>
-        ${contest.me.email === "unverified" ? `${field("code", "Code", "We sent 6 digits to your address.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Confirm email</span></button>` : ""}`}
-        ${problemText()}<button class="link leave" data-action="leave">Leave the contest</button>`
-      : `<p>The best score each week wins ${contest.prize}. Everyone swims the same reefs, and it's free.</p>${nickname}
-        ${toggle("isAdult", "I'm 18 or older, and contests like this are allowed where I live")}<small>Under 18? The contest isn't open to you, but everything else in the game is.</small>${toggle("agrees", "I agree to the official rules")}
+    return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me ? "" : `<p>The best score each week wins ${contest.prize}. Everyone swims the same reefs, and it's free.</p>`}
+      <div class="field">Your player name<output class="name">${contest.name}</output><button class="wide" data-action="anotherName"><span>Pick another name</span></button></div>
+      ${contest.me ? `${contest.name === contest.me.nickname ? "" : `<button class="wide main" data-action="rename"><span>Use this name</span></button>`}<button class="link leave" data-action="leave">Leave the contest</button>`
+      : `${toggle("isAllowed", "I'm 18 or older, or my parent or guardian says I can enter")}${toggle("agrees", "I agree to the official rules")}
         <button class="wide main" data-action="enter"><span>Enter the contest</span></button>${problemText()}`}${rulesLink}</div>`;
+  },
+  claim() {
+    const field = (name, words, hint, more) => `<label class="field">${words}<input name="${name}" autocomplete="off" ${more}><small>${hint}</small></label>`;
+    const help = "<p>Ask your parent or guardian to do this part. If you're 18 or older, you can do it yourself.</p>";
+    const steps = {
+      offered: () => `${help}${field("email", "Parent or guardian's email", "We'll send a code now and a short form to sign later. We only use this address for this prize.", 'type="email"')}
+        ${toggle("isAdult", "I'm 18 or older, and I'm the player or their parent or guardian")}<button class="wide main" data-action="sendCode"><span>Send me a code</span></button>
+        <small>Claim it by Jan 25, 2027. After that, it goes to the next player.</small>`,
+      codeSent: () => `${help}${field("code", "Code", "We sent 6 digits to your email address. They work for 15 minutes.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Claim the prize</span></button>`,
+      claimed: () => "<p>The prize is claimed!</p><p>We'll email the adult who claimed it a short form to sign, and then pay them.</p>",
+    };
+    return `<h2>Claim ${contest.prize}</h2><div class="list form">${steps[contest.me.prize]()}${problemText()}${rulesLink}</div>`;
   },
   rules() {
     const details = { "{launch}": contest.launchDay, "{prize}": contest.prize, "{sponsor}": "the developer named on this game's App Store page", "{contact}": "Use the support link on this game's App Store page." };
@@ -90,21 +109,18 @@ const ContestSheets = {
 
 const typed = name => menus.querySelector(`input[name=${name}]`)?.value.trim() ?? "";
 function check(isFine, problem) { contest.problem = isFine ? "" : problem; redraw(); return isFine; }
-const validName = name => /^[A-Za-z0-9][A-Za-z0-9 _.-]{1,12}[A-Za-z0-9]$/.test(name);
-const NAME_PROBLEM = "That nickname can't be used. Pick 3 to 14 letters or numbers.";
+const readToggles = () => { contest.agrees = Object.fromEntries([...menus.querySelectorAll("input[type=checkbox]")].map(box => [box.name, box.checked])); };
 const ContestActions = {
   tab: button => { contest.tab = button.dataset.tab; redraw(); },
-  openEntry: () => { contest.back = ["leaderboard"]; contest.problem = ""; sheet = "entry"; },
+  openEntry: () => { contest.back = ["leaderboard"]; contest.problem = ""; contest.name = contest.me?.nickname ?? contest.name; sheet = "entry"; },
+  openClaim: () => { contest.back = ["leaderboard"]; contest.problem = ""; sheet = "claim"; },
   openRules: () => { contest.back = [...(contest.back ?? []), sheet]; sheet = "rules"; },
   back: () => { sheet = contest.back.pop(); if (!contest.back.length) contest.back = null; },
   close: () => { sheet = null; contest.back = null; contest.problem = ""; },
-  enter: () => {
-    const name = typed("nickname");
-    contest.agrees = Object.fromEntries([...menus.querySelectorAll("input[type=checkbox]")].map(box => [box.name, box.checked]));
-    if (check(contest.agrees.isAdult && contest.agrees.agrees, "You need to be 18 or older and agree to the rules.") && check(validName(name), NAME_PROBLEM)) contest.me = { nickname: name, email: "none" };
-  },
-  rename: () => { const name = typed("nickname"); if (check(validName(name), NAME_PROBLEM)) contest.me.nickname = name; },
-  sendCode: () => { if (check(/^\S+@\S+\.\S+$/.test(typed("email")), "That doesn't look like an email address.")) contest.me.email = "unverified"; },
-  confirm: () => { if (check(/^\d{6}$/.test(typed("code")), "That code isn't right. Check the email and try again.")) contest.me.email = "verified"; },
-  leave: () => { if (confirm("Leave the contest? This deletes your nickname, your contest scores and your email address.")) { contest.me = null; contest.agrees = {}; redraw(); } },
+  anotherName: () => { readToggles(); contest.name = randomName(); redraw(); },
+  enter: () => { readToggles(); if (check(contest.agrees.isAllowed && contest.agrees.agrees, "Turn on both switches to enter.")) contest.me = { nickname: contest.name, prize: null }; },
+  rename: () => { contest.me.nickname = contest.name; redraw(); },
+  sendCode: () => { readToggles(); if (check(contest.agrees.isAdult, "Only an adult can claim the prize.") && check(/^\S+@\S+\.\S+$/.test(typed("email")), "That doesn't look like an email address.")) contest.me.prize = "codeSent"; },
+  confirm: () => { if (check(/^\d{6}$/.test(typed("code")), "That code isn't right. Check the email and try again.")) contest.me.prize = "claimed"; },
+  leave: () => { if (confirm("Leave the contest? This deletes your name and your contest scores.")) { contest.me = null; contest.agrees = {}; redraw(); } },
 };

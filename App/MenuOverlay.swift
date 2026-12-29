@@ -116,7 +116,8 @@ struct MenuOverlay: View {
             Button {
                 model.sheet = .leaderboard
             } label: {
-                ContestBanner(contest: model.contest, unit: unit, textSize: min(textSize, 1.15))
+                ContestBanner(
+                    contest: model.contest, unit: unit, textSize: min(textSize, 1.15), announcesPrize: true)
             }
             .buttonStyle(.plain)
             .hoverEffect(.highlight)

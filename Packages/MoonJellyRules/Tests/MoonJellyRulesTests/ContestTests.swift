@@ -78,11 +78,12 @@ final class ContestTests: XCTestCase {
         XCTAssertEqual(page.prize, "$10")
         XCTAssertEqual(page.sponsor, "Example Co LLC")
         XCTAssertEqual(page.schedule.launchDay, "Jan 4, 2027")
-        XCTAssertEqual(page.me?.email, .verified)
-        XCTAssertEqual(page.myRow, .init(rank: 2, nickname: "Ana 1", score: 5, isMe: true))
-        XCTAssertEqual(page.winners.first?.top.first?.nickname, "Ana 1")
+        XCTAssertEqual(page.me?.prize?.state, .claimed)
+        XCTAssertEqual(page.me?.prize?.lastDay, "Jan 27, 2027")
+        XCTAssertEqual(page.myRow, .init(rank: 2, nickname: "Coral Comet 2", score: 5, isMe: true))
+        XCTAssertEqual(page.winners.first?.top.first?.nickname, "Coral Comet 2")
         XCTAssertNil(try examplePage([(#""score": 5, "rank": 2"#, #""score": null, "rank": null"#)]).myRow)
-        XCTAssertNil(try examplePage([(#""Ben 1", "score": 8, "isMe": false"#, #""Ana 1", "score": 8, "isMe": true"#)]).myRow)
+        XCTAssertNil(try examplePage([(#""Lunar Otter 2", "score": 8, "isMe": false"#, #""Coral Comet 2", "score": 8, "isMe": true"#)]).myRow)
     }
 
     func testRunNumbersGoUpAndSurviveARestart() throws {
@@ -115,8 +116,12 @@ final class ContestTests: XCTestCase {
 
     func testOnlyPlayersWhoEnteredGetContestReefs() throws {
         let now = try date("2027-01-13T18:00:00Z")
-        let me = #"{ "nickname": "Ana 1", "email": "verified", "isBanned": false, "score": 5, "rank": 2, "lastRun": 3 }"#
-        notebook.save(try examplePage([(me, "null")]), receivedAt: now)
+        let page = try JSONEncoder().encode(try examplePage())
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: page) as? [String: Any])
+        fields["me"] = nil
+        let signedOut = try JSONDecoder().decode(ContestPage.self, from: JSONSerialization.data(withJSONObject: fields))
+        XCTAssertNil(signedOut.me)
+        notebook.save(signedOut, receivedAt: now)
         XCTAssertNil(notebook.startRun(at: now))
         notebook.save(try examplePage([(#""isBanned": false"#, #""isBanned": true"#)]), receivedAt: now)
         XCTAssertNil(notebook.startRun(at: now))

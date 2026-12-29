@@ -37,7 +37,7 @@ final class Contest {
         #if DEBUG
             if SampleContest.isOn {
                 server = nil
-                page = SampleContest.page(nickname: SampleContest.isEntered ? "Test me" : nil)
+                page = SampleContest.page(nickname: SampleContest.isEntered ? "Coral Comet 27" : nil)
                 return
             }
         #endif
@@ -149,19 +149,25 @@ final class Contest {
         await refresh()
     }
 
-    func sendCode(to email: String) async throws {
+    func startClaim(email: String) async throws {
+        #if DEBUG
+            if SampleContest.isOn { return page = SampleContest.page(nickname: me?.nickname, prize: "codeSent") }
+        #endif
         guard let server, let token else { throw ContestProblem.offline }
-        try await server.sendCode(to: email, token: token)
+        try await server.startClaim(email: email, token: token)
         await refresh()
     }
 
-    func confirm(code: String) async throws {
+    func finishClaim(code: String) async throws {
+        #if DEBUG
+            if SampleContest.isOn { return page = SampleContest.page(nickname: me?.nickname, prize: "claimed") }
+        #endif
         guard let server, let token else { throw ContestProblem.offline }
-        try await server.confirm(code: code, token: token)
+        try await server.finishClaim(code: code, token: token)
         await refresh()
     }
 
-    /// Deletes the player's nickname, scores and email address from the server and this device.
+    /// Deletes the player's name, scores and prize from the server and this device.
     func leave() async throws {
         #if DEBUG
             if SampleContest.isOn { return page = SampleContest.page(nickname: nil) }
@@ -182,14 +188,14 @@ final class Contest {
 }
 
 #if DEBUG
-    /// Made-up entries for test screenshots, started with `-sampleContest practice`, `live` or `entered`.
+    /// Made-up entries for test screenshots, started with `-sampleContest practice`, `live`, `entered` or `won`.
     /// Never part of a release build.
     enum SampleContest {
         private static var kind: String? { UserDefaults.standard.string(forKey: "sampleContest") }
         static var isOn: Bool { kind != nil }
-        static var isEntered: Bool { kind == "entered" }
+        static var isEntered: Bool { kind == "entered" || kind == "won" }
 
-        static func page(nickname: String?) -> ContestPage? {
+        static func page(nickname: String?, prize: String = "offered") -> ContestPage? {
             let now = Date.now
             let isPractice = kind == "practice"
             let launch = now.addingTimeInterval(isPractice ? 475_473 : -864_000)
@@ -198,8 +204,10 @@ final class Contest {
             }
             let rows = (1...25).map { row($0, "Test player \($0)", 180 - $0 * 6) }.joined(separator: ",")
             let top = (1...3).map { row($0, "Test player \($0)", 150 - $0 * 20) }.joined(separator: ",")
+            let won = kind == "won"
+                ? #"{ "week": "2027-01-04", "state": "\#(prize)", "claimBy": 1801072800000 }"# : "null"
             let me = nickname.map {
-                #"{ "nickname": "\#($0)", "email": "none", "isBanned": false, "score": 12, "rank": 41, "lastRun": 7 }"#
+                #"{ "nickname": "\#($0)", "isBanned": false, "score": 12, "rank": 41, "lastRun": 7, "prize": \#(won) }"#
             }
             let winners = isPractice ? "[]" : #"[{ "week": "2027-01-04", "top": [\#(top)] }]"#
             let text = """

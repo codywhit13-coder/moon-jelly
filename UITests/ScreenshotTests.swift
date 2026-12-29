@@ -65,6 +65,7 @@ final class ScreenshotTests: XCTestCase {
             app.terminate()
 
             enterTheContest(in: app, name: name)
+            claimThePrize(in: app, name: name)
 
             // Made-up entries that only exist in test builds. This score unlocks every color but the last.
             app.launchArguments = ["-bestScore", "120", "-sampleLeaderboard", "YES"]
@@ -156,13 +157,12 @@ final class ScreenshotTests: XCTestCase {
         let enter = app.buttons["Enter the contest"].firstMatch
         XCTAssertTrue(enter.waitForExistence(timeout: 10))
         XCTAssertFalse(enter.isEnabled)
-        for words in ["I'm 18 or older", "I agree"] {
-            app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-                .switches.firstMatch.tap()
-        }
-        let nickname = app.textFields["Nickname"].firstMatch
-        nickname.tap()
-        nickname.typeText("Reef Fan\n")
+        XCTAssertEqual(app.textFields.count, 0, "Children are never asked to type anything.")
+        let playerName = app.staticTexts["contestName"].firstMatch
+        let firstName = playerName.label
+        app.buttons["Pick another name"].firstMatch.tap()
+        XCTAssertNotEqual(playerName.label, firstName)
+        for words in ["I'm 18 or older, or my parent", "I agree"] { turnOn(words, in: app) }
         saveScreenshot("\(name)-22-entry")
         XCTAssertTrue(enter.isEnabled)
         enter.tap()
@@ -184,6 +184,44 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(winners.exists)
         saveScreenshot("\(name)-26-winners")
         app.terminate()
+    }
+
+    /// The winner's parent claims the prize.
+    @MainActor
+    private func claimThePrize(in app: XCUIApplication, name: String) {
+        app.launchArguments = ["-bestScore", "12", "-sampleContest", "won"]
+        app.launch()
+        saveScreenshot("\(name)-27-won")
+        app.buttons["contest"].firstMatch.tap()
+        let prize = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "You won")).firstMatch
+        XCTAssertTrue(prize.waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-28-prize")
+        prize.tap()
+        let send = app.buttons["Send me a code"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        turnOn("I'm 18 or older, and", in: app)
+        XCTAssertFalse(send.isEnabled)
+        saveScreenshot("\(name)-29-claim")
+        let email = app.textFields["Parent or guardian's email"].firstMatch
+        email.tap()
+        email.typeText("parent@example.com\n")
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        let code = app.textFields["Code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("123456")
+        saveScreenshot("\(name)-30-code")
+        app.buttons["Claim the prize"].firstMatch.tap()
+        XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-31-claimed")
+        app.terminate()
+    }
+
+    @MainActor
+    private func turnOn(_ words: String, in app: XCUIApplication) {
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            .switches.firstMatch.tap()
     }
 
     @MainActor

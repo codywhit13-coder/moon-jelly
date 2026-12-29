@@ -26,16 +26,27 @@ public struct ContestPage: Codable, Equatable, Sendable {
     }
 
     public struct Me: Codable, Equatable, Sendable {
-        public enum Email: String, Codable, Sendable { case none, unverified, verified }
-
         public let nickname: String
-        public let email: Email
         public let isBanned: Bool
         /// Missing until the player has a score this week.
         public let score: Int?
         public let rank: Int?
         /// The highest run number the server has seen from this player this week.
         let lastRun: Int
+        /// A prize that still has to be claimed or paid.
+        public let prize: Prize?
+    }
+
+    public struct Prize: Codable, Equatable, Sendable {
+        /// `codeSent` lasts until the code in the adult's email runs out.
+        public enum State: String, Codable, Sendable { case offered, codeSent, claimed }
+
+        public let week: String
+        public let state: State
+        let claimBy: Double
+
+        /// The last day to claim it, such as "Jan 25, 2027".
+        public var lastDay: String { ContestSchedule.day(of: Date(timeIntervalSince1970: claimBy / 1000)) }
     }
 
     public struct Winners: Codable, Equatable, Sendable {

@@ -37,8 +37,10 @@ public struct ContestSchedule: Equatable, Sendable {
     }
 
     /// For example "Jan 4, 2027", as the date is in Chicago.
-    public var launchDay: String {
-        let parts = Self.calendar.dateComponents([.year, .month, .day], from: launch)
+    public var launchDay: String { Self.day(of: launch) }
+
+    static func day(of date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         return "\(months[(parts.month ?? 1) - 1]) \(parts.day ?? 1), \(parts.year ?? 0)"
     }

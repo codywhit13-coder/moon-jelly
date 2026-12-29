@@ -2,22 +2,31 @@
 CREATE TABLE IF NOT EXISTS players (
   id TEXT PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
-  nickname TEXT NOT NULL,
-  -- The nickname without spaces or capitals, so nobody can copy another player's name.
-  nickname_key TEXT NOT NULL UNIQUE,
+  -- One of the game's own names. Nothing here says who the player really is.
+  nickname TEXT NOT NULL UNIQUE,
   rules_version TEXT NOT NULL,
   joined_at INTEGER NOT NULL,
-  is_banned INTEGER NOT NULL DEFAULT 0,
-  -- Encrypted. Only used to contact a winner.
-  email TEXT,
-  email_hash TEXT,
-  email_is_verified INTEGER NOT NULL DEFAULT 0
+  is_banned INTEGER NOT NULL DEFAULT 0
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_player_per_email ON players (email_hash) WHERE email_is_verified = 1;
 
--- The newest code sent to each player.
+-- Who was offered a week's prize, and the adult who claimed it.
+CREATE TABLE IF NOT EXISTS prizes (
+  week TEXT NOT NULL,
+  player TEXT NOT NULL,
+  offered_at INTEGER NOT NULL,
+  claimed_at INTEGER,
+  paid_at INTEGER,
+  -- The adult's address, encrypted. Removed once the prize is paid.
+  email TEXT,
+  PRIMARY KEY (week, player)
+);
+CREATE INDEX IF NOT EXISTS prizes_by_player ON prizes (player);
+
+-- The newest code sent for each player's prize, with the encrypted address it went to.
 CREATE TABLE IF NOT EXISTS email_codes (
   player TEXT PRIMARY KEY,
+  week TEXT NOT NULL,
+  email TEXT NOT NULL,
   code_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0

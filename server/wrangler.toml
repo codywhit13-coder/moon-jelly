@@ -1,7 +1,7 @@
 # Settings for hosting on Cloudflare. Nothing here is secret.
 # These are kept with Cloudflare instead:
 #   CONTEST_SECRET  at least 32 random characters. Never change it once the contest has begun.
-#   ADMIN_KEY       at least 32 random characters, to see the winners and their addresses.
+#   ADMIN_KEY       at least 32 random characters, to check winners, offer prizes and see who claimed them.
 #   SPONSOR         the business that runs the contest. The official rules show it.
 #   CONTACT         where players can write, such as: contest@example.com. The official rules show it.
 #   RESEND_KEY      a Resend key that may only send emails.
