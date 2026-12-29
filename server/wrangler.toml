@@ -1,0 +1,16 @@
+# Settings for hosting on Cloudflare. Nothing here is secret.
+# CONTEST_SECRET, ADMIN_KEY and SPONSOR (the business that runs the contest) are kept with Cloudflare instead.
+name = "jellivator-contest"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# The first contest week. It must be a Monday. Change it here to move the launch, without updating the app.
+LAUNCH_DATE = "2027-01-04"
+PRIZE = "$10"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jellivator-contest"
+# Filled in once the database has been made.
+database_id = "00000000-0000-0000-0000-000000000000"

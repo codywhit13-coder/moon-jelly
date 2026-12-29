@@ -24,8 +24,12 @@
     <div id="menus"></div>
   </div>
 </div>
-<script src="rules.js"></script>
-<script src="title.js"></script>
-<script src="game.js"></script>
+<!-- These run in order once the page is ready. The rules are shared with the contest server. -->
+<script type="module">
+  import * as rules from "/server/src/rules.js";
+  Object.assign(window, rules);
+</script>
+<script defer src="title.js"></script>
+<script defer src="game.js"></script>
 </body>
 </html>

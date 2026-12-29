@@ -5,17 +5,8 @@ public struct Reef: Equatable, Sendable {
     private var random: SeededRandom
 
     public init(seed: UInt64) {
-        self.init(random: SeededRandom(seed: seed))
-    }
-
-    private init(random: SeededRandom) {
-        self.random = random
+        random = SeededRandom(seed: seed)
         addRocks()
-    }
-
-    /// A different reef for the next run.
-    public func next() -> Reef {
-        Reef(random: random)
     }
 
     /// The first column the jelly has not fully cleared.
@@ -65,10 +56,10 @@ public struct Reef: Equatable, Sendable {
         return Rock(
             number: number,
             left: previous.map { $0.left + Config.rockSpacing } ?? Config.firstRockX,
-            center: Double.random(in: lowest...highest, using: &random),
+            center: lowest + random.unit() * (highest - lowest),
             gapHeight: height,
             drift: drift,
-            driftPhase: Double.random(in: 0..<(2 * .pi), using: &random)
+            driftPhase: 2 * .pi * random.unit()
         )
     }
 }

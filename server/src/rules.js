@@ -1,5 +1,6 @@
-// A copy of Packages/MoonJellyRules for trying the feel in a browser. The Swift version is the real game.
-const Config = {
+// A copy of Packages/MoonJellyRules. The contest server uses it to replay runs, and the preview to play them.
+// Every sum is in the same order as in Swift, so both reach exactly the same score. The tests compare them.
+export const Config = {
   playWidth: 360, playHeight: 576, floorHeight: 36,
   timestep: 1 / 120, maxFrameTime: 0.1,
   jellyX: 96, jellyRadius: 13, gravity: 1500, pulseSpeed: 430, maxFallSpeed: 470,
@@ -9,19 +10,37 @@ const Config = {
   gapPoints: 1, closeGapPoints: 2, closeDistance: 9, restartDelay: 0.35, rankScores: [0, 10, 25, 50, 100, 200],
 };
 const START_Y = (Config.floorHeight + Config.playHeight) / 2;
+const BACK_OF_JELLY = Config.jellyX - Config.jellyRadius;
+
+// SplitMix64.
+export class SeededRandom {
+  constructor(seed) { this.state = BigInt.asUintN(64, seed); }
+  next() {
+    this.state = BigInt.asUintN(64, this.state + 0x9e3779b97f4a7c15n);
+    let z = this.state;
+    z = BigInt.asUintN(64, (z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n);
+    z = BigInt.asUintN(64, (z ^ (z >> 27n)) * 0x94d049bb133111ebn);
+    return z ^ (z >> 31n);
+  }
+  unit() { return Number(this.next() >> 11n) * 2 ** -53; }
+}
+
+// Everyone's first run of a week has the same reef, everyone's second run has the same one, and so on.
+export const runSeed = (weekSeed, number) => new SeededRandom(weekSeed ^ BigInt(number)).next();
 
 const clamp01 = value => Math.min(Math.max(value, 0), 1);
-const Difficulty = {
+export const Difficulty = {
   speed: gaps => Config.startSpeed + (Config.endSpeed - Config.startSpeed) * clamp01(gaps / Config.rampGaps),
   gapHeight: gap => Config.startGapHeight + (Config.endGapHeight - Config.startGapHeight) * clamp01(gap / Config.rampGaps),
   drift: gap => Config.maxDrift * clamp01((gap - Config.driftStartGap) / (Config.rampGaps - Config.driftStartGap)),
 };
 
-function clearance(rock, x, y, radius) {
+function squaredDistance(rock, x, y) {
   const dx = x - Math.min(Math.max(x, rock.left), rock.left + Config.rockWidth);
   const dy = Math.min(Math.max(0, y - rock.gapBottom), Math.max(0, rock.gapTop - y));
-  return Math.sqrt(dx * dx + dy * dy) - radius;
+  return dx * dx + dy * dy;
 }
+const clearance = (rock, x, y, radius) => Math.sqrt(squaredDistance(rock, x, y)) - radius;
 
 function moveJelly(jelly) {
   const old = jelly.velocity;
@@ -31,11 +50,12 @@ function moveJelly(jelly) {
   if (jelly.y > highest) { jelly.y = highest; jelly.velocity = Math.min(jelly.velocity, 0); }
 }
 
-class Reef {
-  constructor(random) { this.random = random; this.rocks = []; this.time = 0; this.addRocks(); }
+export class Reef {
+  constructor(seed) { this.random = new SeededRandom(seed); this.rocks = []; this.time = 0; this.addRocks(); }
 
+  // The first column the jelly has not fully cleared.
   get nextRock() {
-    return this.rocks.find(rock => rock.left + Config.rockWidth > Config.jellyX - Config.jellyRadius);
+    for (const rock of this.rocks) if (rock.left + Config.rockWidth > BACK_OF_JELLY) return rock;
   }
   get gapsPassed() { return this.nextRock.number; }
   get speed() { return Difficulty.speed(this.gapsPassed); }
@@ -43,16 +63,17 @@ class Reef {
   step() {
     const distance = this.speed * Config.timestep;
     this.time += Config.timestep;
-    for (const rock of this.rocks) { rock.left -= distance; this.moveOpening(rock); }
-    this.rocks = this.rocks.filter(rock => rock.left + Config.rockWidth > 0);
+    for (const rock of this.rocks) { rock.left -= distance; if (rock.drift > 0) this.moveOpening(rock); }
+    while (this.rocks[0].left + Config.rockWidth <= 0) this.rocks.shift();
     this.addRocks();
   }
 
-  hits(y, radius) { return clearance(this.nextRock, Config.jellyX, y, radius) < 0; }
+  hits(y, radius) { return squaredDistance(this.nextRock, Config.jellyX, y) < radius * radius; }
 
   moveOpening(rock) {
-    rock.gapCenter = rock.restingCenter
-      + rock.drift * Math.sin(2 * Math.PI * this.time / Config.driftPeriod + rock.driftPhase);
+    rock.gapCenter = rock.drift > 0
+      ? rock.restingCenter + rock.drift * Math.sin(2 * Math.PI * this.time / Config.driftPeriod + rock.driftPhase)
+      : rock.restingCenter;
     rock.gapBottom = rock.gapCenter - rock.gapHeight / 2;
     rock.gapTop = rock.gapCenter + rock.gapHeight / 2;
   }
@@ -70,8 +91,9 @@ class Reef {
       last = {
         number, gapHeight, drift,
         left: last ? last.left + Config.rockSpacing : Config.firstRockX,
-        restingCenter: low + this.random() * (high - low),
-        driftPhase: this.random() * 2 * Math.PI,
+        restingCenter: low + this.random.unit() * (high - low),
+        driftPhase: 2 * Math.PI * this.random.unit(),
+        gapCenter: 0, gapBottom: 0, gapTop: 0,
       };
       this.moveOpening(last);
       this.rocks.push(last);
@@ -79,15 +101,20 @@ class Reef {
   }
 }
 
-class Game {
-  constructor(random = Math.random) { this.random = random; this.reset(); }
+const anySeed = () => BigInt(Math.floor(Math.random() * 2 ** 53));
 
-  reset() {
+export class Game {
+  constructor(seed = anySeed()) { this.reset(seed); }
+
+  reset(seed = this.seed + 1n) {
+    this.seed = seed;
     this.phase = "ready";
     this.jelly = { y: START_Y, velocity: 0 };
     this.previousY = START_Y;
-    this.reef = new Reef(this.random);
+    this.reef = new Reef(seed);
     this.score = 0;
+    this.stepsPlayed = 0;
+    this.taps = [];
     this.closest = Infinity;
     this.stepsSinceCrash = 0;
   }
@@ -95,20 +122,25 @@ class Game {
   get canRestart() {
     return this.phase === "over" && this.stepsSinceCrash * Config.timestep >= Config.restartDelay;
   }
+  get isWaitingToStart() { return this.phase === "ready" || this.canRestart; }
 
-  pulse() {
+  // `newSeed` chooses the rocks if this tap starts a run. Otherwise it is ignored.
+  pulse(newSeed) {
     if (this.phase === "over") {
       if (!this.canRestart) return;
-      this.reset();
-    }
+      this.reset(newSeed);
+    } else if (this.phase === "ready" && newSeed !== undefined) this.reset(newSeed);
     this.phase = "running";
     this.jelly.velocity = Config.pulseSpeed;
+    // Two taps in one timestep do the same as one.
+    if (this.taps[this.taps.length - 1] !== this.stepsPlayed) this.taps.push(this.stepsPlayed);
   }
 
   step() {
     if (this.phase === "over") this.stepsSinceCrash++;
     if (this.phase !== "running") return null;
 
+    this.stepsPlayed++;
     const gapsBefore = this.reef.gapsPassed;
     this.previousY = this.jelly.y;
     moveJelly(this.jelly);

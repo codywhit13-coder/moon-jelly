@@ -13,4 +13,10 @@ public struct SeededRandom: RandomNumberGenerator, Equatable, Sendable {
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         return z ^ (z >> 31)
     }
+
+    /// A number from 0 up to, but not including, 1. The contest server makes exactly the same ones,
+    /// so this does not use Swift's own ranges, which could change.
+    public mutating func unit() -> Double {
+        Double(next() >> 11) * 0x1p-53
+    }
 }
