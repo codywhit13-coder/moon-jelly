@@ -38,11 +38,32 @@ save_screenshots() {
   xcrun xcresulttool export attachments --path "$output/$1.xcresult" --output-path "$folder"
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$folder/manifest.json" |
     while IFS=$'\t' read -r file name; do
-      # A failed test also saves text files.
-      [[ "$file" == *.txt ]] && continue
+      # A failed test also saves text files and a recording of the screen.
+      [[ "$file" == *.png ]] || { [[ "$file" == *.* ]] || rm "$folder/$file"; continue; }
       sips -Z 1400 -s format jpeg -s formatOptions 80 "$folder/$file" --out "$folder/${name%%_*}.jpg" >/dev/null
       rm "$folder/$file"
     done
+}
+
+# If the app stopped by itself, the Mac or the simulator's own log knows why.
+save_crash_reports() {
+  local folder="$output/screenshots/$1/crash"
+  mkdir -p "$folder"
+  find ~/Library/Logs/DiagnosticReports -name "MoonJelly*" -exec cp {} "$folder/" \; 2>/dev/null || true
+  # Its log can only be read while it is on.
+  xcrun simctl boot "$2" 2>/dev/null || true
+  xcrun simctl spawn "$2" log show --last 6m --style compact \
+    --predicate 'eventMessage CONTAINS[c] "moonjelly" AND (eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "watchdog" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "kill")' \
+    > "$folder/system.log" 2>/dev/null || true
+  # Readable on the run's page without signing in.
+  { grep -hiE "watchdog|exited|crash|jetsam|killed" "$folder/system.log" || true; } | tail -4 | cut -c1-500 |
+    sed "s/^/::warning title=$1 stopped::/"
+  for report in "$folder"/*.ips; do
+    [ -f "$report" ] || continue
+    { grep -E '"(type|signal|indicator|details|reason)"' "$report" || true; } | tr -d '\n' | cut -c1-900 |
+      sed "s/^/::warning title=$1 crash report::/"
+    echo
+  done
 }
 
 failed=0
@@ -58,6 +79,7 @@ test_on() {
     { grep -E "error: " "$output/$1.log" || true; } | cut -c1-600 | head -5 | sed "s/^/::error title=$1::/"
   }
   save_screenshots "$1" || echo "Could not export screenshots for $1" >&2
+  [ "$failed" = 0 ] || save_crash_reports "$1" "$2"
 }
 
 simulator=$(create_simulator "$device" "${models[@]}")
