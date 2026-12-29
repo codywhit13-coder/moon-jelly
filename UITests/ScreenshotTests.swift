@@ -193,7 +193,7 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         saveScreenshot("\(name)-27-won")
         app.buttons["contest"].firstMatch.tap()
-        let prize = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "You won")).firstMatch
+        let prize = app.buttons["prize"].firstMatch
         XCTAssertTrue(prize.waitForExistence(timeout: 10))
         saveScreenshot("\(name)-28-prize")
         prize.tap()

@@ -66,7 +66,8 @@ struct ContestBanner: View {
 
     /// VoiceOver would never finish reading a clock that changes every second.
     private func label(at date: Date) -> String {
-        guard !hasPrize, let end = contest.phase(at: date)?.end else { return "\(title(at: date)). \(detail(at: date))" }
+        if hasPrize { return "\(title(at: date)) \(detail(at: date))" }
+        guard let end = contest.phase(at: date)?.end else { return "\(title(at: date)). \(detail(at: date))" }
         if isPractice(at: date) { return "\(title(at: date)). \(detail(at: date)) Scores are for practice until then." }
         return "\(title(at: date)). This week ends \(end.formatted(date: .complete, time: .shortened))."
     }

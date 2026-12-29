@@ -44,6 +44,7 @@ struct ContestBoard: View {
                 .frame(maxWidth: .infinity, minHeight: 62)
             }
             .buttonStyle(PlaqueButtonStyle(kind: .main))
+            .accessibilityIdentifier("prize")
         }
     }
 
