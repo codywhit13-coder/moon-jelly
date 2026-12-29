@@ -51,21 +51,21 @@ function moveJelly(jelly) {
 }
 
 export class Reef {
-  constructor(seed) { this.random = new SeededRandom(seed); this.rocks = []; this.time = 0; this.addRocks(); }
+  constructor(seed) { this.random = new SeededRandom(seed); this.rocks = []; this.time = 0; this.addRocks(); this.nextRock = this.rocks[0]; }
 
-  // The first column the jelly has not fully cleared.
-  get nextRock() {
-    for (const rock of this.rocks) if (rock.left + Config.rockWidth > BACK_OF_JELLY) return rock;
-  }
   get gapsPassed() { return this.nextRock.number; }
   get speed() { return Difficulty.speed(this.gapsPassed); }
 
   step() {
-    const distance = this.speed * Config.timestep;
+    const distance = this.speed * Config.timestep, rocks = this.rocks;
     this.time += Config.timestep;
-    for (const rock of this.rocks) { rock.left -= distance; if (rock.drift > 0) this.moveOpening(rock); }
-    while (this.rocks[0].left + Config.rockWidth <= 0) this.rocks.shift();
-    this.addRocks();
+    for (let i = 0; i < rocks.length; i++) { rocks[i].left -= distance; if (rocks[i].drift > 0) this.moveOpening(rocks[i]); }
+    if (rocks[0].left + Config.rockWidth <= 0) rocks.shift();
+    if (rocks[rocks.length - 1].left < Config.playWidth) this.addRocks();
+    // The first column the jelly has not fully cleared.
+    let next = 0;
+    while (rocks[next].left + Config.rockWidth <= BACK_OF_JELLY) next++;
+    this.nextRock = rocks[next];
   }
 
   hits(y, radius) { return squaredDistance(this.nextRock, Config.jellyX, y) < radius * radius; }
@@ -158,7 +158,9 @@ export class Game {
       this.score += isClose ? Config.closeGapPoints : Config.gapPoints;
       return isClose ? "closeShave" : "point";
     }
-    this.closest = Math.min(this.closest, clearance(this.reef.nextRock, Config.jellyX, y, r));
+    // Only distances up to closeDistance matter, so rocks still far ahead need no measuring.
+    const next = this.reef.nextRock;
+    if (next.left - Config.jellyX < 2 * (r + Config.closeDistance)) this.closest = Math.min(this.closest, clearance(next, Config.jellyX, y, r));
     return null;
   }
 }

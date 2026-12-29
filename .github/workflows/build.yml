@@ -36,6 +36,8 @@ jobs:
       - name: Time how long checking a run takes
         run: node test/timing.js
         working-directory: server
+        env:
+          SWIFT_RUNS: ${{ runner.temp }}/swift-runs.json
 
   # One machine per device, so they are tested at the same time.
   simulators:

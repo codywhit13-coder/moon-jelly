@@ -13,7 +13,9 @@ final class ContestRunTests: XCTestCase {
         for number in 1...300 {
             let weekSeed = UInt64(number) &* 0xD134_2543_DE82_EF95
             let seed = ContestRun.seed(week: weekSeed, number: number)
-            let game = try number <= 30 ? carefulRun(seed: seed) : carelessRun(seed: seed)
+            // Two long ones, to time how long the server needs for them.
+            let gaps = number == 1 ? 400 : number == 2 ? 200 : 100
+            let game = try number <= 30 ? carefulRun(seed: seed, gaps: gaps) : carelessRun(seed: seed)
             XCTAssertEqual(game.phase, .over)
             XCTAssertEqual(game.seed, seed)
 
@@ -58,9 +60,9 @@ final class ContestRunTests: XCTestCase {
         XCTAssertEqual(game.taps, [0])
     }
 
-    /// Clears 100 gaps, then sinks.
-    private func carefulRun(seed: UInt64) throws -> GameState {
-        let plan = try XCTUnwrap(PathFinder.taps(seed: seed, gaps: 100, margin: 0))
+    /// Clears that many gaps, then sinks.
+    private func carefulRun(seed: UInt64, gaps: Int) throws -> GameState {
+        let plan = try XCTUnwrap(PathFinder.taps(seed: seed, gaps: gaps, margin: 0))
         var game = GameState(seed: 0)
         for tap in plan.dropLast() {
             if tap { game.pulse(newSeed: seed) }
