@@ -59,4 +59,47 @@ final class PlayerSettingsTests: XCTestCase {
         defaults.set("nonsense", forKey: "jellyColor")
         XCTAssertEqual(settings.color(best: 12), .blue)
     }
+
+    func testAColorCanBeTriedForADay() {
+        let settings = PlayerSettings(defaults: defaults)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        settings.startTrial(of: .pearl, at: start)
+        settings.choose(.pearl, best: 12, at: start)
+        XCTAssertEqual(settings.color(best: 12, at: start + 86_399), .pearl)
+        XCTAssertEqual(settings.trialEnd(of: .pearl, at: start), start + 86_400)
+        XCTAssertNil(settings.trialEnd(of: .pink, at: start))
+
+        // Then the jelly wears its newest earned color again.
+        XCTAssertEqual(settings.color(best: 12, at: start + 86_400), .blue)
+        XCTAssertFalse(settings.isUnlocked(.pearl, best: 12, at: start + 86_400))
+        // Turning the clock back does not bring the trial back for longer.
+        XCTAssertEqual(settings.color(best: 12, at: start - 60), .blue)
+
+        // A second trial replaces the first.
+        settings.startTrial(of: .pink, at: start)
+        XCTAssertFalse(settings.isUnlocked(.pearl, best: 12, at: start))
+        XCTAssertTrue(settings.isUnlocked(.pink, best: 12, at: start))
+        // Earning the color keeps it.
+        XCTAssertTrue(settings.isUnlocked(.pink, best: 100, at: start + 99_999_999))
+    }
+
+    func testReefStylesAreKeptOnceUnlocked() {
+        let settings = PlayerSettings(defaults: defaults)
+        XCTAssertEqual(settings.reef, .sunset)
+        settings.choose(.kelp)
+        XCTAssertEqual(settings.reef, .sunset, "still locked")
+
+        settings.unlock(.kelp)
+        settings.unlock(.candy)
+        settings.choose(.kelp)
+        let reopened = PlayerSettings(defaults: defaults)
+        XCTAssertEqual(reopened.reef, .kelp)
+        XCTAssertEqual(ReefStyle.allCases.filter { reopened.isUnlocked($0) }, [.sunset, .kelp, .candy])
+        reopened.choose(.sunset)
+        XCTAssertEqual(settings.reef, .sunset)
+
+        // Even if the saved data was changed.
+        defaults.set("moonlight", forKey: "reefStyle")
+        XCTAssertEqual(settings.reef, .sunset)
+    }
 }

@@ -20,6 +20,8 @@ final class GameScene: SKScene {
     private let impact = SKSpriteNode()
     private var lowerRockPictures: [SKTexture] = []
     private var upperRockPictures: [SKTexture] = []
+    /// The style of the pictures drawn so far.
+    private var reef: ReefStyle
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
     private let scoreLabel = OutlinedLabel(fontSize: 50)
     private let targetLabel = OutlinedLabel(fontSize: 17, color: Palette.apricot)
@@ -42,9 +44,9 @@ final class GameScene: SKScene {
     init(model: GameModel) {
         self.model = model
         feedback = Feedback(model: model)
+        reef = model.reef
         super.init(size: CGSize(width: Config.playWidth, height: Config.playHeight))
         scaleMode = .resizeFill
-        backgroundColor = Palette.deepSand
         buildWorld()
         model.play = { [weak self] in self?.playerInput() }
         model.pauseRun = { [weak self] in self?.pauseRun() }
@@ -71,7 +73,7 @@ final class GameScene: SKScene {
 
     /// One tap, trackpad click or space bar press.
     func playerInput() {
-        guard model.sheet == nil else { return }
+        guard !model.isCovered else { return }
         if isRunPaused {
             isRunPaused = false
             clock.reset()
@@ -96,6 +98,7 @@ final class GameScene: SKScene {
     /// Leaving a run early still counts its score.
     private func goHome() {
         if game.phase == .running { model.finish(game) }
+        model.updateColor()
         game.returnToStart()
         isRunPaused = false
         clock.reset()
@@ -302,7 +305,8 @@ final class GameScene: SKScene {
     private func drawPictures() {
         guard let view else { return }
         let scale = world.xScale * max(1, view.traitCollection.displayScale)
-        scenery.drawPictures(scale: scale)
+        backgroundColor = Palette.plain(reef).deepSand
+        scenery.drawPictures(of: reef, scale: scale)
         jelly.drawPictures(scale: scale)
         particles.drawPictures(scale: scale)
         lowerRockPictures = rockPictures("rock-lower", scale: scale)
@@ -313,7 +317,8 @@ final class GameScene: SKScene {
 
     private func rockPictures(_ name: String, scale: Double) -> [SKTexture] {
         (1...Art.rockKinds).map {
-            Art.texture("\(name)-\($0)", width: Art.rockWidth, height: Art.rockHeight, scale: scale)
+            Art.texture(
+                "\(name)-\($0)", reef: reef, width: Art.rockWidth, height: Art.rockHeight, scale: scale)
         }
     }
 
@@ -324,6 +329,10 @@ final class GameScene: SKScene {
         let blend = game.phase == .running ? clock.blend : 1
         let behind = game.reef.speed * Config.timestep * (1 - blend)
         let y = game.previousJellyY + (game.jelly.y - game.previousJellyY) * blend
+        if reef != model.reef {
+            reef = model.reef
+            drawPictures()
+        }
         jelly.wear(model.color)
         jelly.show(motion, y: y)
         drawEffects(jellyY: y)

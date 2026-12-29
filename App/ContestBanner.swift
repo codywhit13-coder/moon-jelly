@@ -74,16 +74,24 @@ struct ContestBanner: View {
         return "\(title(at: date)). This week ends \(end.formatted(date: .complete, time: .shortened))."
     }
 
+    @ViewBuilder
     private func clock(_ left: ContestSchedule.Countdown) -> some View {
-        VStack(alignment: .trailing, spacing: 1 * unit) {
-            if let days = left.days { Text(days).font(font(11.5)) }
-            // Every digit gets the same width, so the clock does not wobble.
-            HStack(spacing: 0) {
-                ForEach(Array(left.clock.enumerated()), id: \.offset) { _, letter in
-                    Text(String(letter)).frame(width: (letter == ":" ? 5.5 : 10.5) * unit * textSize)
+        Group {
+            switch left {
+            case .words(let words):
+                VStack(alignment: .trailing, spacing: 1 * unit) {
+                    ForEach(words, id: \.self) { Text($0) }
                 }
+                .font(font(14.5))
+            case .clock(let clock):
+                // Every digit gets the same width, so the clock does not wobble.
+                HStack(spacing: 0) {
+                    ForEach(Array(clock.enumerated()), id: \.offset) { _, letter in
+                        Text(String(letter)).frame(width: (letter == ":" ? 5.5 : 10.5) * unit * textSize)
+                    }
+                }
+                .font(font(16.5))
             }
-            .font(font(16.5))
         }
         .foregroundStyle(Color(uiColor: Palette.closeCall))
         .lineLimit(1)

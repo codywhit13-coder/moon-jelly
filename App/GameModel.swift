@@ -9,7 +9,7 @@ final class GameModel {
     enum Screen { case home, playing, paused, gameOver }
 
     enum Sheet: Identifiable {
-        case leaderboard, ranks, rules, settings
+        case leaderboard, ranks, rules, settings, skins
 
         var id: Self { self }
     }
@@ -22,10 +22,12 @@ final class GameModel {
     /// The rank earned by the last run, if it was a new one.
     private(set) var newRank: Rank?
     private(set) var color: JellyColor
+    private(set) var reef: ReefStyle
     private(set) var isSoundOn: Bool
     private(set) var isVibrationOn: Bool
     let gameCenter = GameCenter()
     let contest = Contest()
+    let ads = AdManager()
 
     /// Set by the game, so the menus can control it.
     @ObservationIgnored var play: () -> Void = {}
@@ -40,9 +42,13 @@ final class GameModel {
         let settings = PlayerSettings()
         self.best = best
         color = settings.color(best: best)
+        reef = settings.reef
         isSoundOn = settings.isSoundOn
         isVibrationOn = settings.isVibrationOn
     }
+
+    /// True while another screen is in front of the game.
+    var isCovered: Bool { sheet != nil || ads.isShowingAd }
 
     /// What to beat next, for the menus.
     var target: NextTarget? {
@@ -60,14 +66,53 @@ final class GameModel {
         }
         let rank = Rank.earned(by: best)
         newRank = rank == oldRank ? nil : rank
-        color = settings.color(best: best)
+        updateColor()
         gameCenter.record(run)
         contest.finishRun(game)
+        ads.finishRun()
+    }
+
+    // MARK: Looks
+
+    /// Takes off a color when its 24 hours are over. Never in the middle of a run.
+    func updateColor() {
+        color = settings.color(best: best)
     }
 
     func wear(_ newColor: JellyColor) {
         settings.choose(newColor, best: best)
-        color = settings.color(best: best)
+        updateColor()
+    }
+
+    func choose(_ newReef: ReefStyle) {
+        // Without ads there is no way to earn a style, so every one is free.
+        if !ads.isOn { settings.unlock(newReef) }
+        settings.choose(newReef)
+        reef = settings.reef
+    }
+
+    func isUnlocked(_ color: JellyColor) -> Bool { settings.isUnlocked(color, best: best) }
+    func isUnlocked(_ reef: ReefStyle) -> Bool { !ads.isOn || settings.isUnlocked(reef) }
+
+    /// When the player's color has to be given back. Nil if it was earned with a score.
+    var trialEnd: Date? {
+        Rank.allCases.contains { $0.color == color && $0.isEarned(by: best) } ? nil : settings.trialEnd(of: color)
+    }
+
+    /// Shows an ad, and lends the color for a day if it was watched to the end.
+    func tryOn(_ newColor: JellyColor) async -> Bool {
+        guard await ads.watchForReward() else { return false }
+        settings.startTrial(of: newColor)
+        wear(newColor)
+        return true
+    }
+
+    /// Shows an ad, and unlocks the style if it was watched to the end.
+    func unlock(_ newReef: ReefStyle) async -> Bool {
+        guard await ads.watchForReward() else { return false }
+        settings.unlock(newReef)
+        choose(newReef)
+        return true
     }
 
     func setSound(_ isOn: Bool) {

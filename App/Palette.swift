@@ -20,10 +20,15 @@ enum Palette {
     static let moon = UIColor(hex: 0xFFF3D6)
     static let crater = UIColor(hex: 0xFFBF92)
 
-    /// Plain colors past the ends of the pictures.
-    static let sky = UIColor(hex: 0xF58B73)
-    static let deepSand = UIColor(hex: 0x43163C)
-    static let deepWall = UIColor(hex: 0x3D143A)
+    /// Plain colors past the ends of the pictures. `inkFor` in `preview/art.js` works out those of the other styles.
+    static func plain(_ reef: ReefStyle) -> (sky: UIColor, deepSand: UIColor, deepWall: UIColor) {
+        switch reef {
+        case .sunset: (UIColor(hex: 0xF58B73), UIColor(hex: 0x43163C), UIColor(hex: 0x3D143A))
+        case .moonlight: (UIColor(hex: 0x85B0DE), UIColor(hex: 0x221C4A), UIColor(hex: 0x1F1945))
+        case .kelp: (UIColor(hex: 0x80BD78), UIColor(hex: 0x103130), UIColor(hex: 0x0F2E2D))
+        case .candy: (UIColor(hex: 0xF487B8), UIColor(hex: 0x3F1A58), UIColor(hex: 0x3B1853))
+        }
+    }
 
     static let crashedTentacle = UIColor(hex: 0xD8E2DF)
 

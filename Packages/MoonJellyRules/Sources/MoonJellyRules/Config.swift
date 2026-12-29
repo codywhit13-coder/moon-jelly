@@ -56,4 +56,14 @@ public enum Config {
     // Restart
     /// Ignores taps for this long after a crash, so a panic tap does not skip the result.
     public static let restartDelay = 0.35
+
+    // Ads. A full-screen ad needs all of these, and none of them affect the game.
+    /// Runs a new player finishes before the first ad.
+    public static let adFreeRuns = 5
+    public static let runsBetweenAds = 5
+    public static let secondsBetweenAds = 180.0
+    /// Seconds without ads after the game is opened for the first time.
+    public static let adFreeTime = 120.0
+    /// Seconds that a jelly color can be tried after watching an ad.
+    public static let colorTrialTime = 86_400.0
 }

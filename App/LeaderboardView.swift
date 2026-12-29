@@ -9,10 +9,12 @@ struct LeaderboardView: View {
         case loaded(LeaderboardPage)
     }
 
-    let gameCenter: GameCenter
-    let contest: Contest
+    let model: GameModel
     @State private var board = Leaderboard.weekly
     @State private var content = Content.loading
+
+    private var gameCenter: GameCenter { model.gameCenter }
+    private var contest: Contest { model.contest }
 
     var body: some View {
         MenuSheet(title: "Leaderboard") {
@@ -35,6 +37,8 @@ struct LeaderboardView: View {
                     main
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                AdBanner(ads: model.ads)
+                    .padding(.vertical, 8)
             }
         }
         .task(id: [board.rawValue, "\(gameCenter.status)"]) { await load() }

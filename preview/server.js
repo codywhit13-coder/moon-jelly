@@ -1,5 +1,5 @@
 // Serves the browser preview at http://localhost:4173. Run it with: node preview/server.js
-// The art page may also save PNG files in assets/.
+// The art page may also save pictures in assets/.
 const http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "..");
 const folders = ["preview", "assets"].map(name => path.join(root, name) + path.sep);
@@ -7,7 +7,7 @@ const folders = ["preview", "assets"].map(name => path.join(root, name) + path.s
 const singles = [path.join(root, "Support", "Name.xcconfig"), path.join(root, "Support", "Contest.xcconfig"), path.join(root, "server", "src", "rules.js"), path.join(root, "server", "src", "calendar.js")];
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".png": "image/png", ".json": "application/json", ".ttf": "font/ttf",
+  ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".ttf": "font/ttf",
 };
 
 http.createServer((request, response) => {
@@ -25,7 +25,7 @@ http.createServer((request, response) => {
 
 function save(request, response, file) {
   const isOurPage = request.headers.origin === "http://localhost:4173" && request.headers.host === "localhost:4173";
-  if (!isOurPage || !file.startsWith(folders[1]) || path.extname(file) !== ".png") { response.writeHead(403); return response.end(); }
+  if (!isOurPage || !file.startsWith(folders[1]) || ![".png", ".webp"].includes(path.extname(file))) { response.writeHead(403); return response.end(); }
   const parts = [];
   request.on("data", part => parts.push(part));
   request.on("end", () => fs.writeFile(file, Buffer.concat(parts), error => { response.writeHead(error ? 500 : 204); response.end(); }));

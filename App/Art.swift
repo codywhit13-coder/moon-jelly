@@ -34,15 +34,32 @@ enum Art {
         return image
     }
 
-    /// Resizes a picture to the exact size it appears on this screen. `scale` is pixels per unit.
-    static func texture(_ name: String, width: Double, height: Double, scale: Double) -> SKTexture {
-        // Read without the system's cache, because only the resized copy is needed.
-        guard let path = Bundle.main.path(forResource: name, ofType: "png"),
+    /// A small view of the reef in one style.
+    static func view(of reef: ReefStyle) -> UIImage {
+        if let view = reefViews[reef] { return view }
+        let view = file("reef-\(reef.rawValue)", type: "webp")
+        reefViews[reef] = view
+        return view
+    }
+    private static var reefViews: [ReefStyle: UIImage] = [:]
+
+    private static func file(_ name: String, type: String) -> UIImage {
+        guard let path = Bundle.main.path(forResource: name, ofType: type),
             let image = UIImage(contentsOfFile: path)
         else {
             assertionFailure("Missing picture: \(name)")
-            return SKTexture()
+            return UIImage()
         }
+        return image
+    }
+
+    /// Resizes a picture to the exact size it appears on this screen. `scale` is pixels per unit.
+    /// Rocks and scenery have one picture for each style.
+    static func texture(
+        _ name: String, reef: ReefStyle = .sunset, width: Double, height: Double, scale: Double
+    ) -> SKTexture {
+        // Read without the system's cache, because only the resized copy is needed.
+        let image = reef == .sunset ? file(name, type: "png") : file("\(name)-\(reef.rawValue)", type: "webp")
         let pixels = CGSize(width: (width * scale).rounded(.up), height: (height * scale).rounded(.up))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

@@ -3,6 +3,9 @@ import XCTest
 
 /// Launches the app, taps, and saves screenshots for the size being tested.
 final class ScreenshotTests: XCTestCase {
+    /// No full-screen ad is due, and the reef looks the same every time.
+    private let quiet = ["-runsSinceAd", "0", "-reefStyle", "sunset"]
+
     @MainActor
     func testPlayAndTakeScreenshots() {
         continueAfterFailure = false
@@ -14,7 +17,7 @@ final class ScreenshotTests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = XCUIApplication()
             // Stands in for a best score saved by an earlier run.
-            app.launchArguments = ["-bestScore", "12"]
+            app.launchArguments = quiet + ["-bestScore", "12"]
             app.launch()
             let game = app.descendants(matching: .any)["game"].firstMatch
             XCTAssertTrue(game.waitForExistence(timeout: 20))
@@ -68,7 +71,7 @@ final class ScreenshotTests: XCTestCase {
             claimThePrize(in: app, name: name)
 
             // Made-up entries that only exist in test builds. This score unlocks every color but the last.
-            app.launchArguments = ["-bestScore", "120", "-sampleLeaderboard", "YES"]
+            app.launchArguments = quiet + ["-bestScore", "120", "-sampleLeaderboard", "YES"]
             app.launch()
             app.buttons["Leaderboard"].firstMatch.tap()
             XCTAssertTrue(done.waitForExistence(timeout: 10))
@@ -132,9 +135,12 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
             app.terminate()
 
+            closeAnAd(in: app, name: name)
+            unlockLooks(in: app, name: name, reef: index == 0 ? "Moonlight" : "Candy")
+
             // Swims to 10 points and sinks, which earns the second rank.
             guard index == 0 else { continue }
-            app.launchArguments = ["-bestScore", "3", "-autoplay", "10"]
+            app.launchArguments = quiet + ["-bestScore", "3", "-autoplay", "10"]
             app.launch()
             XCTAssertTrue(
                 text("New rank: Ripple", in: app).waitForExistence(timeout: 120), app.debugDescription)
@@ -146,7 +152,7 @@ final class ScreenshotTests: XCTestCase {
     /// Goes through the contest's screens with made-up players, before and after its launch.
     @MainActor
     private func enterTheContest(in app: XCUIApplication, name: String) {
-        app.launchArguments = ["-bestScore", "12", "-sampleContest", "practice"]
+        app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "practice"]
         app.launch()
         saveScreenshot("\(name)-20-countdown")
         app.buttons["contest"].firstMatch.tap()
@@ -173,7 +179,7 @@ final class ScreenshotTests: XCTestCase {
         saveScreenshot("\(name)-24-rules")
         app.terminate()
 
-        app.launchArguments = ["-bestScore", "12", "-sampleContest", "entered"]
+        app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "entered"]
         app.launch()
         app.buttons["contest"].firstMatch.tap()
         XCTAssertTrue(text("Playing as", in: app).waitForExistence(timeout: 10))
@@ -189,7 +195,7 @@ final class ScreenshotTests: XCTestCase {
     /// The winner's parent claims the prize.
     @MainActor
     private func claimThePrize(in app: XCUIApplication, name: String) {
-        app.launchArguments = ["-bestScore", "12", "-sampleContest", "won"]
+        app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "won"]
         app.launch()
         saveScreenshot("\(name)-27-won")
         app.buttons["contest"].firstMatch.tap()
@@ -215,6 +221,101 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Claim the prize"].firstMatch.tap()
         XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: 10))
         saveScreenshot("\(name)-31-claimed")
+        app.terminate()
+    }
+
+    /// The banner keeps out of the way, and a full-screen ad only comes after a run.
+    @MainActor
+    private func closeAnAd(in app: XCUIApplication, name: String) {
+        // An ad is due after the next run.
+        app.launchArguments = [
+            "-bestScore", "12", "-finishedRuns", "9", "-runsSinceAd", "9", "-firstOpened", "1", "-lastAd", "1",
+            "-reefStyle", "sunset",
+        ]
+        app.launch()
+        let home = text("Tap to swim", in: app)
+        XCTAssertTrue(home.waitForExistence(timeout: 20))
+        let banner = text("Test banner ad", in: app)
+        XCTAssertTrue(banner.exists)
+        for title in ["contest", "Official rules", "ranks", "Leaderboard", "Skins & themes", "Settings"] {
+            let button = app.buttons[title].firstMatch
+            XCTAssertTrue(button.isHittable, title)
+            XCTAssertLessThan(button.frame.maxY, banner.frame.midY - 25, title)
+        }
+        banner.tap()
+        XCTAssertTrue(home.exists, "A tap on the banner must not start a run.")
+
+        app.descendants(matching: .any)["game"].firstMatch.tap()
+        XCTAssertTrue(home.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(banner.exists)
+        // With no more taps the jelly sinks, and the ad opens after a moment.
+        let close = app.buttons["Close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15), app.debugDescription)
+        saveScreenshot("\(name)-40-ad")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        let playAgain = app.buttons["Play again"].firstMatch
+        XCTAssertTrue(playAgain.isHittable)
+        saveScreenshot("\(name)-41-after-ad")
+        playAgain.tap()
+        XCTAssertTrue(playAgain.waitForNonExistence(timeout: 5))
+        app.terminate()
+    }
+
+    /// Looks are earned only by watching a whole ad.
+    @MainActor
+    private func unlockLooks(in app: XCUIApplication, name: String, reef: String) {
+        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "0"]
+        app.launch()
+        app.buttons["Skins & themes"].firstMatch.tap()
+        let watch = app.buttons["Watch an ad"].firstMatch
+        for look in ["Pearl jelly", "\(reef) reef"] {
+            let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", look)).firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: 10))
+            if !tile.isHittable { app.swipeUp() }
+            tile.tap()
+            // Trying a color lasts a day, so a second visit may find it unlocked.
+            guard !tile.isSelected else { continue }
+            if !watch.isHittable { app.swipeDown() }
+            saveScreenshot("\(name)-42-\(look.prefix(5).lowercased())-locked")
+            watch.tap()
+            app.buttons["Skip without the reward"].firstMatch.tap()
+            XCTAssertTrue(watch.waitForExistence(timeout: 10), "Skipping the ad must not unlock anything.")
+            XCTAssertFalse(tile.isSelected)
+
+            watch.tap()
+            let reward = app.buttons["Get my reward"].firstMatch
+            XCTAssertTrue(reward.waitForExistence(timeout: 15))
+            saveScreenshot("\(name)-43-reward")
+            reward.tap()
+            let isWorn = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tile)
+            wait(for: [isWorn], timeout: 10)
+        }
+        saveScreenshot("\(name)-44-skins")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 0.5)
+        saveScreenshot("\(name)-45-home")
+        app.terminate()
+
+        // The style is still there after a restart, in a run too.
+        app.launchArguments += ["-autoplay", "500"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 6)
+        saveScreenshot("\(name)-46-swimming")
+        app.terminate()
+
+        // Without an ad, nothing waits or breaks.
+        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "9", "-finishedRuns", "9", "-noAds", "YES"]
+        app.launch()
+        XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(text("Test banner ad", in: app).exists)
+        app.buttons["Skins & themes"].firstMatch.tap()
+        let pink = app.buttons["Pink jelly. Locked"].firstMatch
+        XCTAssertTrue(pink.waitForExistence(timeout: 10))
+        pink.tap()
+        XCTAssertTrue(text("No ad is ready", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(watch.isEnabled)
         app.terminate()
     }
 

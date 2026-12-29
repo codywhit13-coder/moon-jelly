@@ -5,6 +5,10 @@ public struct PlayerSettings {
     private static let soundKey = "isSoundOn"
     private static let vibrationKey = "isVibrationOn"
     private static let colorKey = "jellyColor"
+    private static let trialKey = "colorTrial"
+    private static let trialEndKey = "colorTrialEnd"
+    private static let reefKey = "reefStyle"
+    private static let ownedReefsKey = "ownedReefStyles"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -21,16 +25,18 @@ public struct PlayerSettings {
         nonmutating set { defaults.set(newValue, forKey: Self.vibrationKey) }
     }
 
-    /// The chosen color, or the newest unlocked one if the player has not chosen another.
-    public func color(best: Int) -> JellyColor {
+    // MARK: Jelly colors
+
+    /// The chosen color, or the newest earned one if the player has not chosen another.
+    public func color(best: Int, at now: Date = .now) -> JellyColor {
         let chosen = defaults.string(forKey: Self.colorKey).flatMap(JellyColor.init)
-        if let chosen, isUnlocked(chosen, best: best) { return chosen }
+        if let chosen, isUnlocked(chosen, best: best, at: now) { return chosen }
         return Rank.earned(by: best).color
     }
 
     /// Choosing the newest color keeps following new ranks. Locked colors are ignored.
-    public func choose(_ color: JellyColor, best: Int) {
-        guard isUnlocked(color, best: best) else { return }
+    public func choose(_ color: JellyColor, best: Int, at now: Date = .now) {
+        guard isUnlocked(color, best: best, at: now) else { return }
         if color == Rank.earned(by: best).color {
             defaults.removeObject(forKey: Self.colorKey)
         } else {
@@ -38,9 +44,49 @@ public struct PlayerSettings {
         }
     }
 
-    private func isUnlocked(_ color: JellyColor, best: Int) -> Bool {
-        Rank.allCases.contains { $0.color == color && $0.isEarned(by: best) }
+    public func isUnlocked(_ color: JellyColor, best: Int, at now: Date = .now) -> Bool {
+        Rank.allCases.contains { $0.color == color && $0.isEarned(by: best) } || trialEnd(of: color, at: now) != nil
     }
+
+    /// Lends a color for a day. Only one color can be tried at a time.
+    public func startTrial(of color: JellyColor, at now: Date = .now) {
+        defaults.set(color.rawValue, forKey: Self.trialKey)
+        defaults.set(now.timeIntervalSince1970 + Config.colorTrialTime, forKey: Self.trialEndKey)
+    }
+
+    /// Nil if the color is not being tried.
+    public func trialEnd(of color: JellyColor, at now: Date = .now) -> Date? {
+        guard defaults.string(forKey: Self.trialKey) == color.rawValue else { return nil }
+        let end = Date(timeIntervalSince1970: defaults.double(forKey: Self.trialEndKey))
+        // Turning the clock back does not make a trial longer.
+        let left = end.timeIntervalSince(now)
+        return left > 0 && left <= Config.colorTrialTime ? end : nil
+    }
+
+    // MARK: Reef styles
+
+    public var reef: ReefStyle {
+        let chosen = defaults.string(forKey: Self.reefKey).flatMap(ReefStyle.init)
+        return chosen.flatMap { isUnlocked($0) ? $0 : nil } ?? .sunset
+    }
+
+    /// Locked styles are ignored.
+    public func choose(_ reef: ReefStyle) {
+        guard isUnlocked(reef) else { return }
+        defaults.set(reef.rawValue, forKey: Self.reefKey)
+    }
+
+    public func isUnlocked(_ reef: ReefStyle) -> Bool {
+        reef == .sunset || ownedReefs.contains(reef.rawValue)
+    }
+
+    /// Unlocked styles are kept.
+    public func unlock(_ reef: ReefStyle) {
+        guard !isUnlocked(reef) else { return }
+        defaults.set(ownedReefs + [reef.rawValue], forKey: Self.ownedReefsKey)
+    }
+
+    private var ownedReefs: [String] { defaults.stringArray(forKey: Self.ownedReefsKey) ?? [] }
 
     /// Everything is on until the player turns it off.
     private func isOn(_ key: String) -> Bool {

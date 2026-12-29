@@ -10,14 +10,12 @@ final class Scenery: SKNode {
     private let surface = Strip(z: 3)
     private let sand = Strip(z: 6)
     /// Plain color past the ends of the pictures, for unusually tall windows.
-    private let sky = SKSpriteNode(color: Palette.sky, size: .zero)
-    private let deepSand = SKSpriteNode(color: Palette.deepSand, size: .zero)
+    private let sky = SKSpriteNode()
+    private let deepSand = SKSpriteNode()
     /// These cover rocks outside the play area, so a wider screen never shows more of what is coming.
     private let walls = [SKSpriteNode(), SKSpriteNode()]
     /// Plain color past the walls, for unusually wide windows.
-    private let deepWalls = [
-        SKSpriteNode(color: Palette.deepWall, size: .zero), SKSpriteNode(color: Palette.deepWall, size: .zero),
-    ]
+    private let deepWalls = [SKSpriteNode(), SKSpriteNode()]
 
     override init() {
         super.init()
@@ -80,16 +78,21 @@ final class Scenery: SKNode {
         }
     }
 
-    func drawPictures(scale: Double) {
+    func drawPictures(of reef: ReefStyle, scale: Double) {
+        let plain = Palette.plain(reef)
+        sky.color = plain.sky
+        deepSand.color = plain.deepSand
+        for wall in deepWalls { wall.color = plain.deepWall }
         water.texture = Art.texture(
-            "water", width: Config.playWidth, height: Art.waterHeight, scale: scale)
-        far.show("far", height: Art.farHeight, scale: scale)
-        mid.show("mid", height: Art.midHeight, scale: scale)
-        surface.show("surface", height: Art.surfaceHeight, scale: scale)
-        sand.show("sand", height: Art.sandDepth, scale: scale)
+            "water", reef: reef, width: Config.playWidth, height: Art.waterHeight, scale: scale)
+        far.show("far", reef: reef, height: Art.farHeight, scale: scale)
+        mid.show("mid", reef: reef, height: Art.midHeight, scale: scale)
+        surface.show("surface", reef: reef, height: Art.surfaceHeight, scale: scale)
+        sand.show("sand", reef: reef, height: Art.sandDepth, scale: scale)
         let bubble = Art.texture("bubble", width: 12, height: 12, scale: scale)
         for node in bubbles { node.texture = bubble }
-        let wall = Art.texture("wall", width: Art.wallWidth, height: Art.waterHeight, scale: scale)
+        let wall = Art.texture(
+            "wall", reef: reef, width: Art.wallWidth, height: Art.waterHeight, scale: scale)
         for node in walls { node.texture = wall }
     }
 
@@ -133,8 +136,8 @@ private final class Strip: SKNode {
         fatalError("Strip is created in code")
     }
 
-    func show(_ name: String, height: Double, scale: Double) {
-        let picture = Art.texture(name, width: Art.tileWidth, height: height, scale: scale)
+    func show(_ name: String, reef: ReefStyle, height: Double, scale: Double) {
+        let picture = Art.texture(name, reef: reef, width: Art.tileWidth, height: height, scale: scale)
         for copy in copies {
             copy.texture = picture
             copy.size = CGSize(width: Art.tileWidth, height: height)

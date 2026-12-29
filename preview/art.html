@@ -15,12 +15,14 @@
 <script src="art.js"></script>
 <script>
 // Draws every picture and saves it in assets/. The preview server only accepts files from this page.
+// art.html?only=webp saves just the files whose names contain "webp".
 (async () => {
   await document.fonts.load('90px "Potta One"');
-  const files = allPictures();
+  const only = new URLSearchParams(location.search).get("only") ?? "";
+  const files = allPictures().filter(([name]) => name.includes(only));
   let failed = 0;
   await Promise.all(files.map(async ([name, image]) => {
-    const data = await new Promise(resolve => image.toBlob(resolve, "image/png"));
+    const data = await new Promise(resolve => image.toBlob(resolve, name.endsWith(".webp") ? "image/webp" : "image/png", 0.92));
     const response = await fetch(`/assets/${name}`, { method: "PUT", body: data });
     if (!response.ok) failed++;
   }));

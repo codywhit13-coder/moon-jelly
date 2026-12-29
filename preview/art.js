@@ -536,6 +536,57 @@ function drawButton(c, fill, light, shade, isPressed) {
   });
 }
 
+// MARK: Reef styles
+
+// The same pictures printed with other inks. The first row is the sunset, and every other color is about as light as
+// the one above it, so the rocks are as easy to see in every style. Turquoise stays, because it marks the openings.
+const INKS = {
+  sunset: ["#2a0d29", "#5e2654", "#b04a68", "#ee7566", "#ffc98f", "#fff3d6"],
+  moonlight: ["#150f2e", "#332d70", "#5069b4", "#6f9fd8", "#bfdcee", "#fdf3dc"],
+  kelp: ["#0b1f24", "#17493f", "#2f8062", "#63b070", "#c9de8c", "#fbf6d0"],
+  candy: ["#2b0f3d", "#5a287c", "#b54394", "#f06fae", "#ffc4d2", "#fff6d8"],
+};
+const channels = color => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+const lightness = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+// Returns a function that changes [red, green, blue] from the sunset to another style.
+function inkFor(style) {
+  const from = INKS.sunset.map(channels).map(lightness), to = INKS[style].map(channels);
+  const table = Array.from({ length: 256 }, (_, light) => {
+    let i = 0; while (i < from.length - 2 && light > from[i + 1]) i++;
+    const t = Math.min(1, Math.max(0, (light - from[i]) / (from[i + 1] - from[i])));
+    return to[i].map((low, k) => low + (to[i + 1][k] - low) * t);
+  });
+  return color => {
+    const inked = table[Math.round(lightness(color))], kept = Math.min(1, Math.max(0, (color[1] - color[0]) / 36));
+    return inked.map((value, k) => Math.round(value + (color[k] - value) * kept));
+  };
+}
+function reprint(image, style) {
+  const copy = document.createElement("canvas"), ink = inkFor(style), known = new Map();
+  copy.width = image.width; copy.height = image.height;
+  const c = copy.getContext("2d"); c.drawImage(image, 0, 0);
+  const pixels = c.getImageData(0, 0, copy.width, copy.height), data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const key = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+    if (!known.has(key)) known.set(key, ink([data[i], data[i + 1], data[i + 2]]));
+    [data[i], data[i + 1], data[i + 2]] = known.get(key);
+  }
+  c.putImageData(pixels, 0, 0);
+  return copy;
+}
+
+// A small view of the reef, for choosing a style.
+const VIEW = { width: 300, height: 150 };
+function drawView(c, pictures) {
+  const put = (name, x, y, width, height) => { c.save(); c.translate(x, y + height); c.scale(1, -1); c.drawImage(pictures[name], 0, 0, width, height); c.restore(); };
+  c.imageSmoothingQuality = "high";
+  put("water", -60, SKY.bottom - 236, SKY.width, SKY.top - SKY.bottom);
+  put("far", -30, -74, TILE_WIDTH, FAR_HEIGHT); put("mid", -150, -34, TILE_WIDTH, MID_HEIGHT);
+  put("rock-lower-2", 206, 38 - 714, 70, ROCK.height); put("rock-upper-1", 206, 112 - 6, 70, ROCK.height);
+  put("sand", -60, 14 - SAND_DEPTH, TILE_WIDTH, SAND_DEPTH);
+}
+
 // MARK: List of files
 
 function allPictures() {
@@ -560,5 +611,16 @@ function allPictures() {
   RANKS.forEach(([name], i) => files.push([`ui/seal-${name}.png`, picture(SEAL, SEAL, 5, c => drawSeal(c, i))]));
   for (const [name, ...paint] of [["main", "#45d3c4", "#d5fff0", "#1fa39f"], ["plain", "#ffe3b8", "#fffaf0", "#f0a67f"]])
     for (const isPressed of [false, true]) files.push([`ui/button-${name}${isPressed ? "-pressed" : ""}.png`, picture(SLICE.size, SLICE.size, 5, c => drawButton(c, ...paint, isPressed))]);
+  // Rocks, water and the rest of the scenery in every style.
+  const scenery = files.filter(([name]) => name.startsWith("backgrounds/") || name.includes("/rock-"));
+  for (const style in INKS) {
+    const pictures = {};
+    for (const [name, image] of scenery) {
+      const id = name.split("/")[1].replace(".png", "");
+      pictures[id] = style === "sunset" ? image : reprint(image, style);
+      if (style !== "sunset") files.push([name.replace(".png", `-${style}.webp`), pictures[id]]);
+    }
+    files.push([`ui/reef-${style}.webp`, picture(VIEW.width, VIEW.height, 4, c => drawView(c, pictures))]);
+  }
   return files;
 }

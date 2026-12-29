@@ -1,0 +1,5 @@
+// Where ads come from.
+// test: stand-ins that show where ads will be. They load nothing and earn nothing. Never send these to the App Store.
+// off:  no ads anywhere. Every reef style is then free.
+// To add a real ad company, make a type like TestAds in App/TestAds.swift and create it in App/AdManager.swift.
+ADS = test

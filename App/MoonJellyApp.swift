@@ -7,29 +7,39 @@ struct MoonJellyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            GameView(model: model, isCovered: model.sheet != nil)
-                .overlay { MenuOverlay(model: model) }
-                .ignoresSafeArea()
-                .statusBarHidden()
-                .persistentSystemOverlays(.hidden)
-                .sheet(item: $model.sheet) { sheet in
-                    switch sheet {
-                    case .leaderboard: LeaderboardView(gameCenter: model.gameCenter, contest: model.contest)
-                    case .ranks: RanksView(model: model)
-                    case .rules: MenuSheet(title: RulesView.title) { RulesView(contest: model.contest) }
-                    case .settings: SettingsView(model: model)
-                    }
+            GeometryReader { window in
+                GameView(model: model, isCovered: model.isCovered)
+                    .overlay { MenuOverlay(model: model, bottomInset: window.safeAreaInsets.bottom) }
+                    .ignoresSafeArea()
+            }
+            // The keyboard belongs to the sheets, so the menus behind them stay where they are.
+            .ignoresSafeArea(.keyboard)
+            .statusBarHidden()
+            .persistentSystemOverlays(.hidden)
+            .sheet(item: $model.sheet) { sheet in
+                switch sheet {
+                case .leaderboard: LeaderboardView(model: model)
+                case .ranks: RanksView(model: model)
+                case .rules: MenuSheet(title: RulesView.title) { RulesView(contest: model.contest) }
+                case .settings: SettingsView(model: model)
+                case .skins: SkinsView(model: model)
                 }
-                .task { model.gameCenter.start() }
-                .task(id: scenePhase) {
-                    if scenePhase == .active { await model.contest.keepReady() }
-                }
-                .onChange(of: scenePhase) {
-                    // A good moment to send scores that were made offline.
-                    guard scenePhase == .active else { return }
-                    model.gameCenter.sync()
-                    Task { await model.contest.refresh() }
-                }
+            }
+            .task { model.gameCenter.start() }
+            .task(id: model.screen) {
+                guard model.screen == .gameOver else { return }
+                await model.ads.showBetweenRuns { model.screen == .gameOver && !model.isCovered }
+            }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await model.contest.keepReady() }
+            }
+            .onChange(of: scenePhase) {
+                // A good moment to send scores that were made offline.
+                guard scenePhase == .active else { return }
+                model.gameCenter.sync()
+                if model.screen != .playing { model.updateColor() }
+                Task { await model.contest.refresh() }
+            }
         }
     }
 }

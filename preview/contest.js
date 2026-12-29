@@ -41,9 +41,12 @@ function contestPhase() {
 function countdown() {
   const phase = contestPhase();
   if (!phase) return "";
-  const seconds = Math.max(0, Math.ceil((phase.end - contestTime()) / 1000)), days = Math.floor(seconds / 86_400), rest = seconds % 86_400;
-  const clock = [rest / 3600, rest / 60 % 60, rest % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
-  return `${days ? `<small>${days} ${days === 1 ? "day" : "days"}</small>` : ""}<b>${[...clock].map(letter => `<i${letter === ":" ? ' class="colon"' : ""}>${letter}</i>`).join("")}</b>`;
+  const seconds = Math.max(0, Math.ceil((phase.end - contestTime()) / 1000)), days = Math.floor(seconds / 86_400), hours = Math.floor(seconds % 86_400 / 3600);
+  const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
+  if (days) return `<span>${count(days, "day")}${hours ? `<br>${count(hours, "hour")}` : ""}</span>`;
+  // Only the last day has a clock.
+  const clock = [seconds / 3600, seconds / 60 % 60, seconds % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
+  return `<b>${[...clock].map(letter => `<i${letter === ":" ? ' class="colon"' : ""}>${letter}</i>`).join("")}</b>`;
 }
 function contestBanner(announcesPrize = false) {
   const phase = contestPhase();

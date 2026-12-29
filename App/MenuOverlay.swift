@@ -5,6 +5,8 @@ import SwiftUI
 /// `preview/style.css` has the same sizes.
 struct MenuOverlay: View {
     let model: GameModel
+    /// Points at the bottom of the screen that the system uses, such as for the Home indicator.
+    let bottomInset: Double
     /// Follows the player's preferred text size.
     @ScaledMetric private var textSize = 1.0
 
@@ -12,27 +14,41 @@ struct MenuOverlay: View {
         GeometryReader { screen in
             let layout = PlayAreaLayout(
                 screenWidth: screen.size.width, screenHeight: screen.size.height)
-            menu(unit: layout.scale)
+            menu(unit: layout.scale, bottom: homeBottom(below: layout.originY, unit: layout.scale))
                 .foregroundStyle(Color(uiColor: Palette.ink))
                 .frame(width: Config.playWidth * layout.scale, height: Config.playHeight * layout.scale)
                 .position(x: screen.size.width / 2, y: screen.size.height / 2)
         }
+        .overlay(alignment: .bottom) {
+            if model.screen == .home { AdBanner(ads: model.ads).padding(.bottom, bannerBottom) }
+        }
+    }
+
+    // MARK: The banner ad on the sea floor
+
+    private var bannerBottom: Double { max(6, bottomInset) }
+
+    /// The room under the home menu, in points. Short iPad screens need a little more, to keep the banner clear of
+    /// the buttons. `margin` is the scenery below the play area.
+    private func homeBottom(below margin: Double, unit: Double) -> Double {
+        let banner = model.ads.isOn ? bannerBottom + AdBanner.size.height + 14 : 0
+        return max(56 * unit, banner - margin)
     }
 
     /// `unit` is one play-area unit, so menus match the scenery on every screen.
     @ViewBuilder
-    private func menu(unit: Double) -> some View {
+    private func menu(unit: Double, bottom: Double) -> some View {
         switch model.screen {
         case .playing: playing(unit: unit)
         case .paused: paused(unit: unit)
-        case .home: home(unit: unit)
+        case .home: home(unit: unit, bottom: bottom)
         case .gameOver: gameOver(unit: unit)
         }
     }
 
     // MARK: Screens
 
-    private func home(unit: Double) -> some View {
+    private func home(unit: Double, bottom: Double) -> some View {
         VStack(spacing: 0) {
             TitleView(name: GameName.text, unit: unit)
                 .padding(.top, 12 * unit)
@@ -43,15 +59,18 @@ struct MenuOverlay: View {
             OutlinedText(text: "Tap to swim", size: 27 * unit, outline: 7 * unit)
                 .allowsHitTesting(false)
                 .padding(.bottom, 14 * unit)
-            rankButton(unit: unit)
+            HStack(spacing: 8 * unit) {
+                rankButton(unit: unit)
+                settingsButton(width: 50, height: 55, unit: unit)
+            }
             HStack(spacing: 8 * unit) {
                 button("Leaderboard", opens: .leaderboard, unit: unit)
-                button("Settings", opens: .settings, unit: unit)
+                button(SkinsView.title, opens: .skins, unit: unit)
             }
             .padding(.top, 8 * unit)
         }
         .padding(.horizontal, 24 * unit)
-        .padding(.bottom, 56 * unit)
+        .padding(.bottom, bottom)
     }
 
     private func playing(unit: Double) -> some View {
@@ -96,11 +115,12 @@ struct MenuOverlay: View {
             mainButton("Play again", unit: unit)
             HStack(spacing: 8 * unit) {
                 button("Leaderboard", opens: .leaderboard, unit: unit)
-                button("Ranks", opens: .ranks, unit: unit)
+                button(SkinsView.title, opens: .skins, unit: unit)
             }
             HStack(spacing: 8 * unit) {
                 button("Home", unit: unit) { model.goHome() }
-                button("Settings", opens: .settings, unit: unit)
+                button("Ranks", opens: .ranks, unit: unit)
+                settingsButton(width: 50, height: 40, unit: unit)
             }
             if let note = model.contest.lastRunNote {
                 OutlinedText(text: note, size: 14 * unit, outline: 4.5 * unit)
@@ -143,9 +163,8 @@ struct MenuOverlay: View {
     /// Shows the player's rank and opens the list of ranks.
     private func rankButton(unit: Double) -> some View {
         let rank = Rank.earned(by: model.best)
-        let details = [
-            model.best > 0 ? "Best \(model.best)" : nil, model.target.map { "Next: \($0.text)" },
-        ].compactMap { $0 }.joined(separator: ". ")
+        let best = model.best > 0 ? "Best \(model.best)" : nil
+        let next = model.target.map { "Next: \($0.text)" }
         return Button {
             model.sheet = .ranks
         } label: {
@@ -154,8 +173,11 @@ struct MenuOverlay: View {
                     .resizable()
                     .frame(width: 48 * unit, height: 48 * unit)
                 VStack(alignment: .leading, spacing: 1 * unit) {
-                    Text(rank.name).font(font(20, unit: unit))
-                    Text(details).font(font(14, unit: unit))
+                    HStack(alignment: .firstTextBaseline, spacing: 9 * unit) {
+                        Text(rank.name).font(font(20, unit: unit))
+                        if let best { Text(best).font(font(14, unit: unit)) }
+                    }
+                    if let next { Text(next).font(font(14, unit: unit)) }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -166,7 +188,7 @@ struct MenuOverlay: View {
             .frame(height: 55 * unit)
         }
         .buttonStyle(PlaqueButtonStyle(unit: unit))
-        .accessibilityLabel("Ranks. \(rank.name). \(details)")
+        .accessibilityLabel(["Ranks", rank.name, best, next].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("ranks")
     }
 
@@ -199,6 +221,20 @@ struct MenuOverlay: View {
             .padding(.horizontal, 10 * unit)
             .frame(maxWidth: .infinity)
             .frame(height: height * unit)
+    }
+
+    private func settingsButton(width: Double, height: Double, unit: Double) -> some View {
+        Button {
+            model.sheet = .settings
+        } label: {
+            Image(systemName: "gearshape.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 23 * unit, height: 23 * unit)
+                .frame(width: width * unit, height: height * unit)
+        }
+        .buttonStyle(PlaqueButtonStyle(unit: unit))
+        .accessibilityLabel("Settings")
     }
 
     private func pauseButton(unit: Double) -> some View {

@@ -63,15 +63,18 @@ final class ContestTests: XCTestCase {
 
     func testCountdownText() throws {
         let end = try date("2027-01-04T06:00:00Z")
-        func text(_ seconds: Double) -> String {
-            let left = ContestSchedule.countdown(from: end.addingTimeInterval(-seconds), to: end)
-            return [left.days, left.clock].compactMap { $0 }.joined(separator: " ")
+        func left(_ seconds: Double) -> ContestSchedule.Countdown {
+            ContestSchedule.countdown(from: end.addingTimeInterval(-seconds), to: end)
         }
-        XCTAssertEqual(text(5 * 86_400 + 12 * 3_600 + 4 * 60 + 33), "5 days 12:04:33")
-        XCTAssertEqual(text(86_400), "1 day 00:00:00")
-        XCTAssertEqual(text(59.2), "00:01:00")
-        XCTAssertEqual(text(0), "00:00:00")
-        XCTAssertEqual(text(-50), "00:00:00")
+        XCTAssertEqual(left(5 * 86_400 + 8 * 3_600 + 4 * 60 + 33), .words(["5 days", "8 hours"]))
+        XCTAssertEqual(left(86_400 + 3_600), .words(["1 day", "1 hour"]))
+        XCTAssertEqual(left(2 * 86_400 + 59), .words(["2 days"]))
+        XCTAssertEqual(left(86_400), .words(["1 day"]))
+        // The last day has a clock.
+        XCTAssertEqual(left(86_399), .clock("23:59:59"))
+        XCTAssertEqual(left(59.2), .clock("00:01:00"))
+        XCTAssertEqual(left(0), .clock("00:00:00"))
+        XCTAssertEqual(left(-50), .clock("00:00:00"))
     }
 
     func testTheServersAnswerIsUnderstood() throws {

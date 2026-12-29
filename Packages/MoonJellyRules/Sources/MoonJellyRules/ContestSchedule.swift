@@ -57,17 +57,26 @@ public struct ContestSchedule: Equatable, Sendable {
         return calendar
     }()
 
-    /// The time left, such as "5 days" and "12:04:33". There are no days on the last one.
-    public struct Countdown: Equatable, Sendable {
-        public let days: String?
-        public let clock: String
+    public enum Countdown: Equatable, Sendable {
+        /// Such as "5 days" and "8 hours". Whole days have no hours.
+        case words([String])
+        /// The last day, such as "08:04:33".
+        case clock(String)
     }
 
     public static func countdown(from now: Date, to end: Date) -> Countdown {
         let seconds = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
         let (days, rest) = seconds.quotientAndRemainder(dividingBy: 86_400)
-        let clock = [rest / 3_600, rest / 60 % 60, rest % 60]
-            .map { $0 < 10 ? "0\($0)" : "\($0)" }.joined(separator: ":")
-        return Countdown(days: days == 0 ? nil : "\(days) \(days == 1 ? "day" : "days")", clock: clock)
+        guard days > 0 else {
+            return .clock(
+                [rest / 3_600, rest / 60 % 60, rest % 60]
+                    .map { $0 < 10 ? "0\($0)" : "\($0)" }.joined(separator: ":"))
+        }
+        let hours = rest / 3_600
+        return .words([count(days, "day")] + (hours > 0 ? [count(hours, "hour")] : []))
+    }
+
+    private static func count(_ number: Int, _ word: String) -> String {
+        "\(number) \(word)\(number == 1 ? "" : "s")"
     }
 }
