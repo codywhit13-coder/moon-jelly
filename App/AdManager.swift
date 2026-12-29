@@ -83,6 +83,9 @@ struct AdBanner: View {
         if ads.isOn {
             ZStack { ads.banner() }
                 .frame(width: Self.size.width, height: Self.size.height)
+                // Without this, a tap on the banner goes through it to the game and starts a run.
+                .contentShape(.rect)
+                .onTapGesture {}
         }
     }
 }

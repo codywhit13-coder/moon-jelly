@@ -249,7 +249,8 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertLessThan(button.frame.maxY, banner.frame.midY - 25, title)
         }
         banner.tap()
-        XCTAssertTrue(home.exists, "A tap on the banner must not start a run.")
+        // The menu takes a moment to go away, so looking at once would miss it.
+        XCTAssertFalse(home.waitForNonExistence(timeout: 4), "A tap on the banner must not start a run.")
 
         app.descendants(matching: .any)["game"].firstMatch.tap()
         XCTAssertTrue(home.waitForNonExistence(timeout: patience))
