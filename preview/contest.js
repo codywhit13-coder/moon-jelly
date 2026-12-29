@@ -76,7 +76,7 @@ const ContestSheets = {
         ${contest.me.email === "unverified" ? `${field("code", "Code", "We sent 6 digits to your address.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Confirm email</span></button>` : ""}`}
         ${problemText()}<button class="link leave" data-action="leave">Leave the contest</button>`
       : `<p>The best score each week wins ${contest.prize}. Everyone swims the same reefs, and it's free.</p>${nickname}
-        ${toggle("isAdult", "I'm 18 or older, and contests like this are allowed where I live")}${toggle("agrees", "I agree to the official rules")}
+        ${toggle("isAdult", "I'm 18 or older, and contests like this are allowed where I live")}<small>Under 18? The contest isn't open to you, but everything else in the game is.</small>${toggle("agrees", "I agree to the official rules")}
         <button class="wide main" data-action="enter"><span>Enter the contest</span></button>${problemText()}`}${rulesLink}</div>`;
   },
   rules() {

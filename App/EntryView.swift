@@ -43,6 +43,8 @@ struct EntryView: View {
         field("Nickname", text: $nickname, hint: "Everyone can see it. Don't use your real name.")
             .textContentType(.nickname)
         Toggle("I'm 18 or older, and contests like this are allowed where I live", isOn: $isAdult)
+        Text("Under 18? The contest isn't open to you, but everything else in the game is.")
+            .font(.print(14, relativeTo: .footnote))
         Toggle("I agree to the official rules", isOn: $agrees)
         action("Enter the contest", isReady: isAdult && agrees && !nickname.isEmpty) {
             try await contest.enter(nickname: nickname)
