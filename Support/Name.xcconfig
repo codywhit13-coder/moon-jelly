@@ -2,3 +2,5 @@
 // and VoiceOver all read it from here.
 // The App Store name is separate. Change it in App Store Connect, under App Information.
 GAME_NAME = Jellivator
+
+#include "Contest.xcconfig"

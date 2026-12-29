@@ -63,7 +63,8 @@ final class ContestTests: XCTestCase {
     func testCountdownText() throws {
         let end = try date("2027-01-04T06:00:00Z")
         func text(_ seconds: Double) -> String {
-            ContestSchedule.countdown(from: end.addingTimeInterval(-seconds), to: end)
+            let left = ContestSchedule.countdown(from: end.addingTimeInterval(-seconds), to: end)
+            return [left.days, left.clock].compactMap { $0 }.joined(separator: " ")
         }
         XCTAssertEqual(text(5 * 86_400 + 12 * 3_600 + 4 * 60 + 33), "5 days 12:04:33")
         XCTAssertEqual(text(86_400), "1 day 00:00:00")

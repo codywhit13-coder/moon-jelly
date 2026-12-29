@@ -253,12 +253,13 @@ function drawJelly(y, calm) {
 const Menus = {
   home() {
     const rank = rankFor(best), next = nextRank(best);
-    return `<img class="title" src="${title.picture}" alt="${title.name}"><div class="space"></div><p class="prompt">Tap to swim</p>
+    return `<img class="title" src="${title.picture}" alt="${title.name}">
+      <button class="contest" data-sheet="leaderboard">${contestBanner()}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
       <button class="wide rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b><small>${best ? `Best ${best}${next ? ". " : ""}` : ""}${next ? `Next: ${next.name} at ${next.score}` : ""}</small></span></span></button>
       <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="settings"><span>Settings</span></button></div>`;
   },
   playing: () => `<button class="pause" data-action="pause" aria-label="Pause"><span><i></i><i></i></span></button>`,
-  paused: () => `<div class="card" style="margin-top:calc(92 * var(--u)); width:calc(190 * var(--u))"><div><h2>Paused</h2></div></div><div class="space"></div><div class="buttons"><button class="wide main" data-action="play"><span>Keep swimming</span></button>
+  paused: () => `<div class="card" style="align-self:flex-end; margin-top:calc(92 * var(--u)); width:calc(180 * var(--u))"><div><h2>Paused</h2></div></div><div class="space"></div><div class="buttons"><button class="wide main" data-action="play"><span>Keep swimming</span></button>
       <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="settings"><span>Settings</span></button></div></div>`,
   gameOver() {
     const next = nextRank(best);
@@ -271,8 +272,8 @@ const Menus = {
   },
 };
 const Sheets = {
+  ...ContestSheets,
   ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/ui/portrait-${rank.color}.png" alt=""></button>`).join("")}</div>`,
-  leaderboard: () => `<h2>Leaderboard</h2><div class="list">Real scores from Game Center appear here in the iPhone app.</div>`,
   settings: () => `<h2>Settings</h2><div class="list">Sound and vibration switches are here in the iPhone app.</div>`,
 };
 function currentScreen() {
@@ -280,11 +281,12 @@ function currentScreen() {
   return { ready: "home", running: "playing", over: game.canRestart ? "gameOver" : "crashing" }[game.phase];
 }
 function showMenu() {
-  const screen = currentScreen(), key = [screen, sheet, color].join();
+  const screen = currentScreen(), key = [screen, sheet, color, contest.version].join();
   if (key === shownScreen) return;
   const isNew = !shownScreen.startsWith(`${screen},`);
   shownScreen = key;
-  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet">${Sheets[sheet]()}<button class="main" data-action="close"><span>Done</span></button></div>` : "");
+  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet" data-name="${sheet}">${Sheets[sheet]()}<div class="sheet-end">${contest.back ? `<button class="back" data-action="back"><span>Back</span></button>` : ""}<button class="main" data-action="close"><span>Done</span></button></div></div>` : "");
+  tickContest();
 }
 menus.addEventListener("click", event => {
   const button = event.target.closest("button");
@@ -292,12 +294,12 @@ menus.addEventListener("click", event => {
   const { sheet: opened, action, wear: worn } = button.dataset;
   if (opened) sheet = opened;
   if (worn) wear(worn);
-  if (action) ({ pause, play: input, home: goHome, close: () => { sheet = null; } })[action]();
+  if (action) ({ pause, play: input, home: goHome, close: () => { sheet = null; }, ...ContestActions })[action](button);
 });
 
 canvas.addEventListener("pointerdown", event => { event.preventDefault(); device.blur(); input(); });
 window.addEventListener("keydown", event => {
-  if (event.code !== "Space" || event.target.closest("select, button")) return;
+  if (event.code !== "Space" || event.target.closest("select, button, input")) return;
   event.preventDefault();
   if (!event.repeat) input();
 });
@@ -305,4 +307,4 @@ window.addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 window.addEventListener("resize", resize);
 device.addEventListener("change", () => { pause(); resize(); device.blur(); });
-Promise.all([loadImages(), gameName(), document.fonts.load('40px "Potta One"')]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });
+Promise.all([loadImages(), gameName(), contestReady, document.fonts.load('40px "Potta One"')]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });

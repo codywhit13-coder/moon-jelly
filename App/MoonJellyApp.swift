@@ -14,15 +14,18 @@ struct MoonJellyApp: App {
                 .persistentSystemOverlays(.hidden)
                 .sheet(item: $model.sheet) { sheet in
                     switch sheet {
-                    case .leaderboard: LeaderboardView(gameCenter: model.gameCenter)
+                    case .leaderboard: LeaderboardView(gameCenter: model.gameCenter, contest: model.contest)
                     case .ranks: RanksView(model: model)
+                    case .rules: MenuSheet(title: RulesView.title) { RulesView(contest: model.contest) }
                     case .settings: SettingsView(model: model)
                     }
                 }
                 .task { model.gameCenter.start() }
                 .onChange(of: scenePhase) {
                     // A good moment to send scores that were made offline.
-                    if scenePhase == .active { model.gameCenter.sync() }
+                    guard scenePhase == .active else { return }
+                    model.gameCenter.sync()
+                    Task { await model.contest.refresh() }
                 }
         }
     }

@@ -16,7 +16,14 @@
       <option value="1376x1032">iPad landscape</option>
     </select>
   </label>
-  <p>Click, tap or press space to swim.</p>
+  <label>Contest
+    <select id="contest">
+      <option value="practice" selected>Before the launch</option>
+      <option value="live">Contest week</option>
+      <option value="offline">No server yet</option>
+    </select>
+  </label>
+  <p>Click, tap or press space to swim. The players in the contest are made up.</p>
 </header>
 <div id="stage">
   <div id="screen">
@@ -27,9 +34,11 @@
 <!-- These run in order once the page is ready. The rules are shared with the contest server. -->
 <script type="module">
   import * as rules from "/server/src/rules.js";
-  Object.assign(window, rules);
+  import * as calendar from "/server/src/calendar.js";
+  Object.assign(window, rules, calendar);
 </script>
 <script defer src="title.js"></script>
+<script defer src="contest.js"></script>
 <script defer src="game.js"></script>
 </body>
 </html>

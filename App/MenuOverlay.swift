@@ -37,6 +37,8 @@ struct MenuOverlay: View {
             TitleView(name: GameName.text, unit: unit)
                 .padding(.top, 12 * unit)
                 .allowsHitTesting(false)
+            contestButtons(unit: unit)
+                .padding(.top, -26 * unit)
             Spacer(minLength: 0)
             OutlinedText(text: "Tap to swim", size: 27 * unit, outline: 7 * unit)
                 .allowsHitTesting(false)
@@ -63,7 +65,7 @@ struct MenuOverlay: View {
         .padding(8 * unit)
     }
 
-    /// The middle stays clear, so the player can see where the jelly is before swimming on.
+    /// The left side stays clear, so the player can see where the jelly is before swimming on.
     private func paused(unit: Double) -> some View {
         VStack(spacing: 8 * unit) {
             Text("Paused")
@@ -72,6 +74,7 @@ struct MenuOverlay: View {
                 .frame(width: 180 * unit, height: 66 * unit)
                 .background { Plaque(picture: "panel", unit: unit, corner: 22) }
                 .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.top, 92 * unit)
             Spacer(minLength: 0)
             mainButton("Keep swimming", unit: unit)
@@ -105,6 +108,31 @@ struct MenuOverlay: View {
     }
 
     // MARK: Buttons
+
+    /// The contest's clock, which opens the leaderboard, and a link to its rules.
+    /// The link is on the right, away from the jelly.
+    private func contestButtons(unit: Double) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            Button {
+                model.sheet = .leaderboard
+            } label: {
+                ContestBanner(contest: model.contest, unit: unit, textSize: min(textSize, 1.15))
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.highlight)
+            .accessibilityIdentifier("contest")
+            Button {
+                model.sheet = .rules
+            } label: {
+                OutlinedText(text: "Official rules", size: 14 * unit, outline: 4.5 * unit)
+                    .padding(.horizontal, 10 * unit)
+                    .frame(height: 40 * unit)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Official rules")
+        }
+    }
 
     /// Shows the player's rank and opens the list of ranks.
     private func rankButton(unit: Double) -> some View {

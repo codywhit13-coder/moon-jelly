@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The frame shared by the leaderboard, ranks and settings screens.
+/// The frame shared by the screens that open over the game.
 struct MenuSheet<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
@@ -9,16 +9,8 @@ struct MenuSheet<Content: View>: View {
     var body: some View {
         NavigationStack {
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(uiColor: Palette.paper))
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
+                .menuPage(title)
                 .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Text(title)
-                            .font(.print(24, relativeTo: .title2))
-                            .accessibilityAddTraits(.isHeader)
-                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                             .font(.print(17))
@@ -34,6 +26,23 @@ struct MenuSheet<Content: View>: View {
 }
 
 extension View {
+    /// The background and title of a sheet, or of a page inside one.
+    func menuPage(_ title: String) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(uiColor: Palette.paper))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title)
+                        .font(.print(24, relativeTo: .title2))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+    }
+
     /// One row of a list. The highlighted row stands out like a printed label.
     func menuRow(isHighlighted: Bool = false) -> some View {
         padding(.horizontal, 14)

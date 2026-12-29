@@ -4,6 +4,12 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>ContestLaunch</key>
+	<string>$(CONTEST_LAUNCH)</string>
+	<key>ContestPrizeDollars</key>
+	<string>$(CONTEST_PRIZE_DOLLARS)</string>
+	<key>ContestServer</key>
+	<string>$(CONTEST_SERVER)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>PottaOne.ttf</string>

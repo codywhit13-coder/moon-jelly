@@ -1,7 +1,7 @@
 import MoonJellyRules
 import SwiftUI
 
-/// Real scores from Game Center, or a clear message when there are none to show.
+/// The weekly contest, and all-time scores from Game Center. When there is nothing to show, it says why.
 struct LeaderboardView: View {
     private enum Content {
         case loading
@@ -10,19 +10,31 @@ struct LeaderboardView: View {
     }
 
     let gameCenter: GameCenter
-    @State private var board = Leaderboard.allTime
+    let contest: Contest
+    @State private var board = Leaderboard.weekly
     @State private var content = Content.loading
 
     var body: some View {
         MenuSheet(title: "Leaderboard") {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    ForEach(Leaderboard.allCases, id: \.self) { tab($0) }
+                    tab(.weekly)
+                    tab(.allTime)
                 }
                 .padding()
                 .frame(maxWidth: 640)
-                main
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if board == .weekly, contest.isConnected {
+                    ContestBoard(contest: contest)
+                } else {
+                    if board == .weekly {
+                        ContestBanner(contest: contest, unit: 1.1)
+                            .padding(.horizontal)
+                            .frame(maxWidth: 640)
+                        RulesLink(contest: contest)
+                    }
+                    main
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
         .task(id: [board.rawValue, "\(gameCenter.status)"]) { await load() }
@@ -127,18 +139,7 @@ struct LeaderboardView: View {
     }
 
     private func row(_ row: LeaderboardPage.Row) -> some View {
-        HStack(spacing: 12) {
-            Text("\(row.rank)")
-                .frame(minWidth: 40, alignment: .leading)
-            Text(row.isMe ? "\(row.name) (you)" : row.name)
-                .lineLimit(1)
-            Spacer()
-            Text("\(row.score)")
-        }
-        .menuRow(isHighlighted: row.isMe)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "Rank \(row.rank), \(row.isMe ? "you" : row.name), \(row.score) points")
+        ScoreRow(rank: row.rank, name: row.name, score: row.score, isMe: row.isMe)
     }
 
     private func load() async {

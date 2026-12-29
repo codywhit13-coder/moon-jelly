@@ -76,7 +76,9 @@ final class GameScene: SKScene {
             isRunPaused = false
             clock.reset()
         }
-        guard game.pulse() else { return }
+        // Players in the contest all get the same reefs. Everyone else gets a new one each time.
+        let newSeed = game.isWaitingToStart ? model.contest.startRun() ?? .random(in: .min ... .max) : nil
+        guard game.pulse(newSeed: newSeed) else { return }
         timeSincePulse = 0
         timeSinceCrash = 10
         feedback.tap()
@@ -93,7 +95,7 @@ final class GameScene: SKScene {
 
     /// Leaving a run early still counts its score.
     private func goHome() {
-        if game.phase == .running { model.finish(game.result(date: .now)) }
+        if game.phase == .running { model.finish(game) }
         game.returnToStart()
         isRunPaused = false
         clock.reset()
@@ -149,7 +151,7 @@ final class GameScene: SKScene {
         case .point: celebrate(isClose: false)
         case .closeShave: celebrate(isClose: true)
         case .crash:
-            model.finish(game.result(date: .now))
+            model.finish(game)
             // Heard by VoiceOver users, who cannot see the score.
             UIAccessibility.post(notification: .announcement, argument: "Score \(game.score)")
             crash()

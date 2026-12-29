@@ -55,12 +55,17 @@ public struct ContestSchedule: Equatable, Sendable {
         return calendar
     }()
 
-    /// The time left, such as "5 days 12:04:33" or "00:04:33".
-    public static func countdown(from now: Date, to end: Date) -> String {
+    /// The time left, such as "5 days" and "12:04:33". There are no days on the last one.
+    public struct Countdown: Equatable, Sendable {
+        public let days: String?
+        public let clock: String
+    }
+
+    public static func countdown(from now: Date, to end: Date) -> Countdown {
         let seconds = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
         let (days, rest) = seconds.quotientAndRemainder(dividingBy: 86_400)
         let clock = [rest / 3_600, rest / 60 % 60, rest % 60]
             .map { $0 < 10 ? "0\($0)" : "\($0)" }.joined(separator: ":")
-        return days == 0 ? clock : "\(days) \(days == 1 ? "day" : "days") \(clock)"
+        return Countdown(days: days == 0 ? nil : "\(days) \(days == 1 ? "day" : "days")", clock: clock)
     }
 }

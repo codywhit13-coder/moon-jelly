@@ -22,7 +22,13 @@ final class ScreenshotTests: XCTestCase {
             let gameName = Bundle(for: Self.self).object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             XCTAssertFalse((gameName ?? "").isEmpty)
             XCTAssertEqual(app.descendants(matching: .any)["title"].firstMatch.label, gameName)
+            XCTAssertTrue(app.buttons["contest"].firstMatch.exists)
             saveScreenshot("\(name)-1-home")
+
+            app.buttons["Official rules"].firstMatch.tap()
+            XCTAssertTrue(text("Apple is not a sponsor", in: app).waitForExistence(timeout: 10))
+            app.buttons["Done"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 10))
 
             // The test devices have no Game Center account.
             app.buttons["Leaderboard"].firstMatch.tap()
@@ -57,6 +63,8 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["Home"].firstMatch.tap()
             XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
             app.terminate()
+
+            enterTheContest(in: app, name: name)
 
             // Made-up entries that only exist in test builds. This score unlocks every color but the last.
             app.launchArguments = ["-bestScore", "120", "-sampleLeaderboard", "YES"]
@@ -132,6 +140,50 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-10-new-rank")
             app.terminate()
         }
+    }
+
+    /// Goes through the contest's screens with made-up players, before and after its launch.
+    @MainActor
+    private func enterTheContest(in app: XCUIApplication, name: String) {
+        app.launchArguments = ["-bestScore", "12", "-sampleContest", "practice"]
+        app.launch()
+        saveScreenshot("\(name)-20-countdown")
+        app.buttons["contest"].firstMatch.tap()
+        XCTAssertTrue(text("Practice scores", in: app).waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-21-practice")
+
+        app.buttons["Enter for free"].firstMatch.tap()
+        let enter = app.buttons["Enter the contest"].firstMatch
+        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+        XCTAssertFalse(enter.isEnabled)
+        for words in ["I'm 18 or older", "I agree"] {
+            app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+                .switches.firstMatch.tap()
+        }
+        let nickname = app.textFields["Nickname"].firstMatch
+        nickname.tap()
+        nickname.typeText("Reef Fan\n")
+        saveScreenshot("\(name)-22-entry")
+        XCTAssertTrue(enter.isEnabled)
+        enter.tap()
+        XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-23-my-entry")
+        app.buttons["Official rules and eligibility"].firstMatch.tap()
+        XCTAssertTrue(text("Free to enter", in: app).waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-24-rules")
+        app.terminate()
+
+        app.launchArguments = ["-bestScore", "12", "-sampleContest", "entered"]
+        app.launch()
+        app.buttons["contest"].firstMatch.tap()
+        XCTAssertTrue(text("Playing as", in: app).waitForExistence(timeout: 10))
+        saveScreenshot("\(name)-25-contest")
+        let winners = text("Weekly winners", in: app)
+        for _ in 0..<6 where !winners.exists || !winners.isHittable { app.swipeUp() }
+        app.swipeUp()
+        XCTAssertTrue(winners.exists)
+        saveScreenshot("\(name)-26-winners")
+        app.terminate()
     }
 
     @MainActor

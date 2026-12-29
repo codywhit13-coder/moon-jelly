@@ -1,0 +1,7 @@
+// The weekly contest. The server has its own copy of the first two settings in server/wrangler.toml, and the app
+// uses the server's once they are connected.
+CONTEST_LAUNCH = 2027-01-04
+CONTEST_PRIZE_DOLLARS = 10
+// The contest server's address without https://, such as contest.example.com.
+// While this is empty, the app only shows the countdown and the rules.
+CONTEST_SERVER =

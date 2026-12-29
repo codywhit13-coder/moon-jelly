@@ -9,7 +9,7 @@ final class GameModel {
     enum Screen { case home, playing, paused, gameOver }
 
     enum Sheet: Identifiable {
-        case leaderboard, ranks, settings
+        case leaderboard, ranks, rules, settings
 
         var id: Self { self }
     }
@@ -25,6 +25,7 @@ final class GameModel {
     private(set) var isSoundOn: Bool
     private(set) var isVibrationOn: Bool
     let gameCenter = GameCenter()
+    let contest = Contest()
 
     /// Set by the game, so the menus can control it.
     @ObservationIgnored var play: () -> Void = {}
@@ -48,7 +49,8 @@ final class GameModel {
         NextTarget.choose(score: best, rivals: gameCenter.rivals)
     }
 
-    func finish(_ run: RunResult) {
+    func finish(_ game: GameState) {
+        let run = game.result(date: .now)
         let oldRank = Rank.earned(by: best)
         score = run.score
         isNewBest = run.score > best
@@ -60,6 +62,7 @@ final class GameModel {
         newRank = rank == oldRank ? nil : rank
         color = settings.color(best: best)
         gameCenter.record(run)
+        contest.finishRun(game)
     }
 
     func wear(_ newColor: JellyColor) {

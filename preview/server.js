@@ -3,8 +3,8 @@
 const http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "..");
 const folders = ["preview", "assets"].map(name => path.join(root, name) + path.sep);
-// The game's name, and the rules the preview shares with the contest server.
-const singles = [path.join(root, "Support", "Name.xcconfig"), path.join(root, "server", "src", "rules.js")];
+// Settings, and the parts the preview shares with the contest server.
+const singles = [path.join(root, "Support", "Name.xcconfig"), path.join(root, "Support", "Contest.xcconfig"), path.join(root, "server", "src", "rules.js"), path.join(root, "server", "src", "calendar.js")];
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".png": "image/png", ".json": "application/json", ".ttf": "font/ttf",
