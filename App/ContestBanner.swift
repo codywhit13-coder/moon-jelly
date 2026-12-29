@@ -57,7 +57,7 @@ struct ContestBanner: View {
 
     private func detail(at date: Date) -> String {
         if hasPrize { return "Tap here with your parent or guardian." }
-        if announcesPrize, contest.isNextRunMissing { return "Go online to compete" }
+        if announcesPrize, contest.isNextRunMissing { return "Can't reach the contest" }
         return switch contest.phase(at: date) {
         case .practice?: "Launches \(contest.schedule?.launchDay ?? "soon")!"
         case .live?: "This week ends in"
@@ -68,6 +68,7 @@ struct ContestBanner: View {
     /// VoiceOver would never finish reading a clock that changes every second.
     private func label(at date: Date) -> String {
         if hasPrize { return "\(title(at: date)) \(detail(at: date))" }
+        if announcesPrize, contest.isNextRunMissing { return "\(title(at: date)). \(detail(at: date))" }
         guard let end = contest.phase(at: date)?.end else { return "\(title(at: date)). \(detail(at: date))" }
         if isPractice(at: date) { return "\(title(at: date)). \(detail(at: date)) Scores are for practice until then." }
         return "\(title(at: date)). This week ends \(end.formatted(date: .complete, time: .shortened))."

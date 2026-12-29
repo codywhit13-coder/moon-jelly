@@ -6,8 +6,8 @@ const fromHex = value => Uint8Array.from(value.match(/../g) ?? [], pair => parse
 
 const randomHex = length => hex(crypto.getRandomValues(new Uint8Array(length)));
 export const randomToken = () => randomHex(32);
-// 16 hex digits that decide where every rock of one run is.
-export const randomSeed = () => randomHex(8);
+// Says when a player got a reef, and tells it apart from every other one.
+export const randomTicket = time => `${time}-${randomHex(8)}`;
 export const hash = async value => hex(await crypto.subtle.digest("SHA-256", text.encode(value)));
 
 // Six digits, each equally likely.
@@ -23,6 +23,8 @@ export async function makeSecrets(secret) {
   const sign = async (purpose, value) => crypto.subtle.sign("HMAC", master, text.encode(`${purpose}:${value}`));
   const emailKey = await crypto.subtle.importKey("raw", await sign("email-key", ""), "AES-GCM", false, ["encrypt", "decrypt"]);
   return {
+    // 16 hex digits that decide where every rock of one run is.
+    reefSeed: async (player, ticket) => hex(await sign("reef", `${player}:${ticket}`)).slice(0, 16),
     emailHash: async email => hex(await sign("email", email)),
     codeHash: async (player, code) => hex(await sign("code", `${player}:${code}`)),
     async encrypt(value) {

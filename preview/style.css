@@ -15,7 +15,7 @@ canvas { display: block; touch-action: none; cursor: pointer; }
 .menu > .space { flex: 1; }
 .title { width: calc(330 * var(--u)); margin-top: calc(12 * var(--u)); }
 .prompt { margin: 0 0 calc(16 * var(--u)); font-size: calc(27 * var(--u)); color: var(--paper); -webkit-text-stroke: calc(6 * var(--u)) var(--ink); paint-order: stroke fill; }
-.run-note { margin: calc(6 * var(--u)) 0 0; font-size: calc(11.5 * var(--u)); text-align: center; white-space: nowrap; color: var(--paper); -webkit-text-stroke: calc(4 * var(--u)) var(--ink); paint-order: stroke fill; }
+.run-note { margin: calc(6 * var(--u)) 0 0; font-size: calc(14 * var(--u)); text-align: center; white-space: nowrap; color: var(--paper); -webkit-text-stroke: calc(4.5 * var(--u)) var(--ink); paint-order: stroke fill; }
 
 button { position: relative; font: inherit; color: inherit; pointer-events: auto; cursor: pointer; background: none; padding: 0; margin: 0; border: round(calc(18 * var(--u)), 1px) solid transparent; border-image: url("/assets/ui/button-plain.png") 130 fill stretch; }
 /* Hides the thin seams a browser leaves between the stretched pieces. */

@@ -21,6 +21,7 @@ test("the same taps in another reef do not give the same run", () => {
 test("broken recordings are refused before they are replayed", () => {
   const last = run.taps.length - 1;
   const broken = {
+    ticket: [{ ticket: undefined }, { ticket: "" }, { ticket: "1800000000000" }, { ticket: "-1-0123456789abcdef" }, { ticket: 1800000000000 }],
     seed: [{ seed: 7 }, { seed: "" }, { seed: "0x23456789abcdef" }, { seed: "0123456789ABCDEF" }, { seed: "0123456789abcdef0" }, { seed: ["0123456789abcdef"] }],
     steps: [{ steps: 0 }, { steps: 1e9 }, { steps: Infinity }, { steps: null }],
     score: [{ score: 0 }, { score: -5 }, { score: "9" }, { gaps: 0.5 }],

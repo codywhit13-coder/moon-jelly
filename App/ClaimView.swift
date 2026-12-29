@@ -10,6 +10,7 @@ struct ClaimView: View {
     @State private var isAdult = false
     /// Nil follows what the server says. The adult can also go back to use another address.
     @State private var isWaitingForCode: Bool?
+    @State private var hasCode = false
 
     var body: some View {
         ContestForm(title: "Claim \(contest.prize)", contest: contest, state: form) {
@@ -19,7 +20,7 @@ struct ClaimView: View {
                 Text("We'll email the adult who claimed it a short form to sign, and then pay them.")
             case .some(let state):
                 Text("Ask your parent or guardian to do this part. If you're 18 or older, you can do it yourself.")
-                if isWaitingForCode ?? (state == .codeSent) { codeStep } else { emailStep }
+                if isWaitingForCode ?? (state == .codeSent) { codeStep } else { emailStep(hasCode: hasCode || state == .codeSent) }
             case nil:
                 Text("There's no prize to claim.")
             }
@@ -27,7 +28,7 @@ struct ClaimView: View {
     }
 
     @ViewBuilder
-    private var emailStep: some View {
+    private func emailStep(hasCode: Bool) -> some View {
         field(
             "Parent or guardian's email", text: $email,
             hint: "We'll send a code now and a short form to sign later. We only use this address for this prize.")
@@ -38,7 +39,10 @@ struct ClaimView: View {
             try await contest.startClaim(email: email)
             code = ""
             isWaitingForCode = true
+            self.hasCode = true
         }
+        // Only a few codes are sent an hour, and the last one may still work.
+        if hasCode { link("I already have a code") { isWaitingForCode = true } }
         if let day = contest.me?.prize?.lastDay { Hint("Claim it by \(day). After that, it goes to the next player.") }
     }
 
@@ -58,9 +62,13 @@ struct ClaimView: View {
             email = ""
             code = ""
         }
-        Button("Get a new code or change the address") { isWaitingForCode = false }
+        link("Get a new code") { isWaitingForCode = false }
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
             .underline()
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private func field(_ title: String, text: Binding<String>, hint: String) -> some View {

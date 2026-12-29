@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { RULES_VERSION } from "../src/contest.js";
+import { nodeDatabase } from "../src/database.js";
 import { replay } from "../src/replay.js";
 import { ADMIN_KEY, startContest } from "./helpers.js";
 
@@ -30,12 +32,15 @@ test("practice turns into the contest at midnight, and the scores start again", 
 test("the best run counts, and equal scores rank by who was first", async () => {
   const { join, page, play } = startContest(CONTEST);
   const [ana, ben, cy] = [await join("Coral Comet 2"), await join("Lunar Otter 2"), await join("Sunny Star 2")];
-  const first = await play(ana, 8);
-  assert.deepEqual([first.status, first.isBest, first.score, first.rank], [200, true, 8, 1]);
-  assert.equal((await play(ben, 8)).rank, 2);
-  assert.equal((await play(cy, 14)).rank, 1);
-  const worse = await play(ana, 3);
-  assert.deepEqual([worse.isBest, worse.score, worse.rank], [false, 8, 2]);
+  const place = async token => { const { me } = await page(token); return [me.score, me.rank]; };
+  assert.equal((await play(ana, 8)).isBest, true);
+  assert.deepEqual(await place(ana), [8, 1]);
+  await play(ben, 8);
+  assert.deepEqual(await place(ben), [8, 2]);
+  await play(cy, 14);
+  assert.deepEqual(await place(cy), [14, 1]);
+  assert.equal((await play(ana, 3)).isBest, false);
+  assert.deepEqual(await place(ana), [8, 2]);
 
   const board = await page(ben);
   assert.deepEqual(board.rows.map(row => [row.rank, row.nickname, row.isMe]), [[1, "Sunny Star 2", false], [2, "Coral Comet 2", false], [3, "Lunar Otter 2", true]]);
@@ -67,12 +72,14 @@ test("cheating attempts are refused", async () => {
   refused(await send(token, { ...run, steps: 120 * 60 * 9 }), 422, "replay_differs");
   refused(await send(token, { ...run, taps: run.taps.map(String) }), 422, "bad_taps");
   refused(await send(token, { ...run, seed: undefined }), 422, "bad_seed");
-  refused(await send(token, { ...run, seed: "00000000000000ff" }), 409, "not_open");
-  const { seed } = await start(token);
-  refused(await send(token, { ...run, seed }), 422, "too_fast");
+  refused(await send(token, { ...run, seed: "00000000000000ff" }), 422, "not_your_reef");
+  refused(await send(token, { ...run, ticket: run.ticket.replace(/^\d+/, clock.now - 5 * MINUTE) }), 422, "not_your_reef");
+  const { seed, ticket } = await start(token);
+  refused(await send(token, { ...run, seed, ticket }), 422, "too_fast");
   clock.now += 5 * MINUTE;
-  refused(await send(token, { ...run, seed }), 422, "replay_differs");
-  refused(await send(other, run), 409, "not_open");
+  refused(await send(token, { ...run, seed, ticket }), 422, "replay_differs");
+  refused(await send(token, { ...run, ticket }), 422, "not_your_reef");
+  refused(await send(other, run), 422, "not_your_reef");
   refused(await send("0".repeat(64), run), 401, "not_joined");
   refused(await send("' OR 1=1 --", run), 401, "not_joined");
   refused(await send(token, "nonsense"), 400, "bad_request");
@@ -82,23 +89,24 @@ test("cheating attempts are refused", async () => {
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM entries").get().count, 0);
 
   const both = await Promise.all([send(token, run), send(token, run)]);
-  assert.deepEqual(both.map(answer => answer.status).sort(), [200, 409], "The same run only counts once.");
-  refused(await send(token, run), 409, "not_open");
+  assert.deepEqual(both.map(answer => answer.isBest).sort(), [false, true], "The same run only counts once.");
+  const saved = sqlite.prepare("SELECT * FROM entries").all();
+  clock.now += MINUTE;
+  assert.deepEqual([await send(token, run)].map(({ status, isBest }) => [status, isBest]), [[200, false]]);
+  assert.deepEqual(sqlite.prepare("SELECT * FROM entries").all(), saved, "Its time stays the same too.");
   assert.equal((await page(token)).me.score, 12);
 });
 
-test("no reef can be known, collected or practiced for long", async () => {
+test("no reef can be known early or practiced for long", async () => {
   const { clock, start, send, plan, join, page } = startContest(CONTEST), token = await join("Quick Squid 5");
   assert.deepEqual(Object.keys((await page(token)).week).sort(), ["endsAt", "id", "startsAt"], "The page gives nothing away.");
-  const first = await plan(token, 5), seeds = new Set([first.seed]);
-  for (let i = 0; i < 5; i++) seeds.add((await start(token)).seed);
+  const seeds = new Set();
+  for (let i = 0; i < 6; i++) seeds.add((await start(token)).seed);
   assert.equal(seeds.size, 6);
-  clock.now += MINUTE;
-  refused(await send(token, first), 409, "not_open");
 
   const late = await plan(token, 5), onTime = await plan(token, 6);
   assert.equal(late.week, "2027-01-04");
-  clock.now += onTime.steps * 1000 / 120 + 20 * MINUTE;
+  clock.now += onTime.steps * 1000 / 120 + 30 * MINUTE;
   assert.equal((await send(token, onTime)).status, 200);
   refused(await send(token, late), 409, "too_late");
 });
@@ -128,14 +136,10 @@ test("a run is not lost when saving it goes wrong halfway", async context => {
   context.mock.method(console, "error", () => {});
   const { sqlite, clock, plan, send, join } = startContest(CONTEST), token = await join("Quick Squid 5"), run = await plan(token, 9);
   clock.now += MINUTE;
-  for (const table of ["entries", "open_runs"]) {
-    const [when, name] = table === "entries" ? ["INSERT", "first"] : ["DELETE", "second"];
-    sqlite.exec(`CREATE TRIGGER ${name} BEFORE ${when} ON ${table} BEGIN SELECT RAISE(ABORT, 'broken'); END`);
-    refused(await send(token, run), 500, "server_problem");
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM entries").get().count, 0);
-    sqlite.exec(`DROP TRIGGER ${name}`);
-  }
-  assert.deepEqual([(await send(token, run)).score, clock.now > 0], [9, true]);
+  sqlite.exec("CREATE TRIGGER broken BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT, 'broken'); END");
+  refused(await send(token, run), 500, "server_problem");
+  sqlite.exec("DROP TRIGGER broken");
+  assert.equal((await send(token, run)).isBest, true);
 });
 
 test("requests are limited by address, joining more strictly, and runs by player", async () => {
@@ -153,13 +157,59 @@ test("requests are limited by address, joining more strictly, and runs by player
 });
 
 test("entries without a score are removed after a month, and nobody else", async () => {
-  const { clock, call, join, play, page } = startContest(CONTEST), [quiet, keen] = [await join("Quiet Shell 5"), await join("Quick Squid 5")];
+  const { clock, tidy, join, play, page } = startContest(CONTEST), [quiet, keen] = [await join("Quiet Shell 5"), await join("Quick Squid 5")];
   await play(keen, 3);
   clock.now += 31 * DAY;
-  await call("GET", "/v1/admin/results", { token: ADMIN_KEY });
+  await tidy();
   assert.equal((await page(quiet)).me, null);
   assert.equal((await page(keen)).me.nickname, "Quick Squid 5");
   assert.ok(await join("Quiet Shell 5"), "The name is free again.");
+});
+
+test("asking for reefs saves nothing, and new ones never push out the run being played", async () => {
+  const { sqlite, clock, join, plan, start, send } = startContest("2027-01-11T05:56:00Z"), token = await join("Quick Squid 5"), run = await plan(token, 9);
+  const changes = () => sqlite.prepare("SELECT total_changes() AS count").get().count, before = changes();
+  for (let i = 0; i < 40; i++) { clock.now += 5_000; await start(token); }
+  assert.equal(changes(), before);
+  assert.equal((await send(token, run)).isBest, true);
+});
+
+test("a run that is still being checked is not saved once the player has left or is banned", async () => {
+  for (const change of ["DELETE FROM players", "UPDATE players SET is_banned = 1"]) {
+    const sqlite = new DatabaseSync(":memory:"), db = nodeDatabase(sqlite);
+    sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+    // Happens after the server has checked the player, and just before it saves the run.
+    const run = async (sql, ...values) => { if (sql.startsWith("INSERT INTO entries")) sqlite.exec(change); return db.run(sql, ...values); };
+    const { join, play } = startContest(CONTEST, { db: { ...db, run } });
+    assert.equal((await play(await join("Quick Squid 5"), 5)).isBest, false);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM entries").get().count, 0);
+  }
+});
+
+test("joining stops for the day before the free allowance is used up", async () => {
+  const { sqlite, clock, call, join } = startContest(CONTEST);
+  await join("Coral Comet 2");
+  sqlite.exec("UPDATE join_days SET joins = 5000");
+  refused(await call("POST", "/v1/join", { body: { nickname: "Coral Comet 3", isEligible: true, acceptsRules: RULES_VERSION } }), 429, "too_busy");
+  clock.now += DAY;
+  assert.ok(await join("Coral Comet 3"));
+});
+
+test("everyone on one IPv6 connection shares its limit", async () => {
+  const keys = [], { handle } = startContest(CONTEST, { allow: async (limit, key) => { keys.push(key); return true; } });
+  for (const address of ["203.0.113.7", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2:ffff::1", "2001:db8::1"])
+    await handle(new Request("https://contest.test/v1/contest", { headers: { "CF-Connecting-IP": address } }));
+  assert.deepEqual(keys, ["203.0.113.7", "2001:db8:1:2", "2001:db8:1:2", "2001:db8:0:0"]);
+});
+
+test("players below the page still see their rank", async () => {
+  const { sqlite, clock, join, play, page } = startContest(CONTEST), token = await join("Coral Comet 2");
+  await play(token, 3);
+  const add = sqlite.prepare("INSERT INTO entries (week, player, score, received_at, run) VALUES ('2027-01-04', ?, ?, 0, '{}')"), name = sqlite.prepare("INSERT INTO players VALUES (?, ?, ?, '1', 0, 0)");
+  for (let i = 0; i < 40; i++) { name.run(`p${i}`, `h${i}`, `n${i}`); add.run(`p${i}`, i < 30 ? 50 : 1); }
+  clock.now += 6 * MINUTE;
+  const { me, rows } = await page(token);
+  assert.deepEqual([rows.length, me.score, me.rank], [25, 3, 31]);
 });
 
 test("the page is shared between requests but never old for long", async () => {
@@ -257,7 +307,7 @@ test("an adult claims a checked prize with a code, and the address is never show
 });
 
 test("a prize nobody claims in 14 days can go to the next player", async () => {
-  const { sqlite, clock, ana, ben, first, second, results, admin, start, finish, prize } = await finishWeek();
+  const { sqlite, clock, tidy, ana, ben, first, second, admin, start, finish, prize } = await finishWeek();
   refused(await admin("offer", { player: first, week: "2027-01-11" }), 400, "not_a_winner");
   refused(await admin("offer", { player: first, week: "2026-12-28" }), 400, "not_a_winner");
   refused(await admin("offer", { player: "nobody" }), 400, "not_a_winner");
@@ -282,7 +332,7 @@ test("a prize nobody claims in 14 days can go to the next player", async () => {
   await admin("offer", { player: first });
   await start(ana, "never@example.com");
   clock.now += DAY;
-  await results();
+  await tidy();
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM email_codes").get().count, 0);
 });
 
@@ -290,7 +340,8 @@ test("codes run out, cannot be guessed, and are limited", async () => {
   const { clock, emails, ana, ben, first, admin, start, finish, wrong } = await finishWeek();
   await admin("offer", { player: first });
   await start(ana, "one@example.com");
-  for (let i = 0; i < 5; i++) refused(await finish(ana, wrong()), 400, "code_is_wrong");
+  for (let i = 0; i < 4; i++) refused(await finish(ana, wrong()), 400, "code_is_wrong");
+  refused(await finish(ana, wrong()), 410, "code_expired");
   refused(await finish(ana), 410, "code_expired");
   await start(ana, "one@example.com");
   refused(await finish(ben), 410, "code_expired");
@@ -416,7 +467,7 @@ test("leaving removes everything about the player", async () => {
   await admin("offer", { player: first });
   await start(ana, "leaver@example.com");
   assert.equal((await call("DELETE", "/v1/me", { token: ana })).removed, true);
-  for (const [table, column] of [["players", "id"], ["entries", "player"], ["open_runs", "player"], ["email_codes", "player"], ["prizes", "player"], ["email_sends", "player"]])
+  for (const [table, column] of [["players", "id"], ["entries", "player"], ["email_codes", "player"], ["prizes", "player"], ["email_sends", "player"]])
     assert.equal(sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE ${column} = ?`).get(first).count, 0, table);
   assert.equal((await page(ana)).me, null);
 });

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the contest needs to remember on this device, so a run that could not be sent at once can still count.
+/// What the contest needs to remember on this device, so runs that could not be sent at once can still count.
 public struct ContestNotebook {
     private struct Saved: Codable {
         let page: ContestPage
@@ -9,7 +9,7 @@ public struct ContestNotebook {
     }
 
     private static let pageKey = "contestPage"
-    private static let waitingKey = "contestWaitingRun"
+    private static let waitingKey = "contestWaitingRuns"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -39,20 +39,26 @@ public struct ContestNotebook {
         page.map { serverTime(at: date) >= $0.date($0.week.endsAt) } ?? true
     }
 
-    /// The best run that the server has not seen yet.
-    public var waiting: ContestRun? { read(ContestRun.self, Self.waitingKey) }
+    /// Runs that the server has not seen yet, best first. Equal scores keep their order.
+    public var waiting: [ContestRun] { read([ContestRun].self, Self.waitingKey) ?? [] }
 
-    /// Only the best run of a week matters. An equal score keeps the earlier run.
+    /// Keeps a few, because the best one can still arrive too late.
     public func add(_ run: ContestRun) {
         guard run.score > 0 else { return }
-        if let waiting, waiting.week == run.week, waiting.score >= run.score { return }
         if let page, page.week.id == run.week, let score = page.me?.score, score >= run.score { return }
-        write(run, Self.waitingKey)
+        var runs = waiting
+        runs.insert(run, at: runs.firstIndex { $0.score < run.score } ?? runs.endIndex)
+        write(Array(runs.prefix(5)), Self.waitingKey)
     }
 
-    /// A better run may have replaced it while it was being sent. That one stays.
+    /// The server does not want this run.
     public func remove(_ run: ContestRun) {
-        if waiting == run { defaults.removeObject(forKey: Self.waitingKey) }
+        write(waiting.filter { $0 != run }, Self.waitingKey)
+    }
+
+    /// The server has saved this run, so only better ones from its week still matter.
+    public func markSent(_ run: ContestRun) {
+        write(waiting.filter { $0.week != run.week || $0.score > run.score }, Self.waitingKey)
     }
 
     public func erase() {

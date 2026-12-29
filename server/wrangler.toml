@@ -23,6 +23,10 @@ database_name = "jellivator-contest"
 # Filled in once the database has been made.
 database_id = "00000000-0000-0000-0000-000000000000"
 
+# When old codes and unused entries are removed, in UTC.
+[triggers]
+crons = ["0 9 * * *"]
+
 # How many requests one address or player can make in a minute. Cloudflare counts roughly and separately in each of its
 # locations, so these slow an attack down but do not stop one from many addresses. Homes and schools share an address.
 [[ratelimits]]

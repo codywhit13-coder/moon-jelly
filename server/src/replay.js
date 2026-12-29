@@ -10,6 +10,7 @@ const isWhole = (value, low, high) => Number.isInteger(value) && value >= low &&
 // Says what is wrong with a recording, or returns null if it could be real.
 export function problemWith(run) {
   if (typeof run?.seed !== "string" || !/^[0-9a-f]{16}$/.test(run.seed)) return "seed";
+  if (typeof run.ticket !== "string" || !/^\d{13}-[0-9a-f]{16}$/.test(run.ticket)) return "ticket";
   if (!isWhole(run.steps, 1, MAX_STEPS)) return "steps";
   if (!isWhole(run.score, 1, MAX_STEPS) || !isWhole(run.gaps, 1, MAX_STEPS)) return "score";
   const { taps } = run;

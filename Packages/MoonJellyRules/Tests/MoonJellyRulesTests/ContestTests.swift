@@ -39,7 +39,7 @@ final class ContestTests: XCTestCase {
             for _ in 0..<PathFinder.stepsPerDecision { game.step() }
         }
         for _ in 0..<extraSteps { game.step() }
-        return ContestRun(week: week, game: game)
+        return ContestRun(week: week, ticket: "1799863200000-0123456789abcdef", game: game)
     }
 
     func testPracticeEndsAndWeeksChangeAtMidnightInChicago() throws {
@@ -110,30 +110,35 @@ final class ContestTests: XCTestCase {
         XCTAssertTrue(notebook.isPageOld(at: try date("2027-01-18T06:00:00Z")))
     }
 
-    func testOnlyTheBestRunWaitsToBeSent() throws {
+    func testTheBestRunsWaitToBeSent() throws {
         let first = try run(gaps: 6)
         let equal = try run(gaps: 6, extraSteps: 1)
         XCTAssertEqual(first.score, equal.score)
         XCTAssertNotEqual(first, equal)
         notebook.add(first)
         notebook.add(equal)
-        XCTAssertEqual(notebook.waiting, first, "An equal score keeps the earlier run.")
+        XCTAssertEqual(notebook.waiting, [first, equal], "Of equal scores, the earlier run goes first.")
         let better = try run(seed: 10, gaps: 14)
         notebook.add(better)
-        XCTAssertEqual(ContestNotebook(defaults: defaults).waiting, better)
-        notebook.remove(first)
-        XCTAssertEqual(notebook.waiting, better, "It replaced the one that was sent.")
+        XCTAssertEqual(ContestNotebook(defaults: defaults).waiting, [better, first, equal])
+        notebook.markSent(first)
+        XCTAssertEqual(notebook.waiting, [better], "It came in while the other one was being sent.")
+        notebook.add(first)
         notebook.remove(better)
-        XCTAssertNil(notebook.waiting)
+        XCTAssertEqual(notebook.waiting, [first], "The best one was too late, but the next one can still count.")
+        notebook.markSent(first)
+        XCTAssertEqual(notebook.waiting, [])
 
         // The server already has 5 points from this week.
         notebook.save(try examplePage(), receivedAt: .now)
         notebook.add(try run(gaps: 2))
-        XCTAssertNil(notebook.waiting)
-        notebook.add(try run(week: "2027-01-18", gaps: 2))
-        XCTAssertEqual(notebook.waiting?.week, "2027-01-18")
+        XCTAssertEqual(notebook.waiting, [])
+        let nextWeek = try run(week: "2027-01-18", gaps: 2)
+        notebook.add(nextWeek)
+        notebook.markSent(better)
+        XCTAssertEqual(notebook.waiting, [nextWeek])
         notebook.erase()
-        XCTAssertNil(notebook.waiting)
+        XCTAssertEqual(notebook.waiting, [])
         XCTAssertNil(notebook.page)
     }
 }

@@ -54,11 +54,8 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS standings ON entries (week, score DESC, received_at);
 
--- Reefs that were given to a player and not played to the end yet.
-CREATE TABLE IF NOT EXISTS open_runs (
-  seed TEXT PRIMARY KEY,
-  player TEXT NOT NULL,
-  week TEXT NOT NULL,
-  given_at INTEGER NOT NULL
+-- How many people joined on each day. Rows are removed after a day.
+CREATE TABLE IF NOT EXISTS join_days (
+  day INTEGER PRIMARY KEY,
+  joins INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS open_runs_by_player ON open_runs (player);

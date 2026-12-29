@@ -103,7 +103,7 @@ struct MenuOverlay: View {
                 button("Settings", opens: .settings, unit: unit)
             }
             if let note = model.contest.lastRunNote {
-                OutlinedText(text: note, size: 11.5 * unit, outline: 4 * unit)
+                OutlinedText(text: note, size: 14 * unit, outline: 4.5 * unit)
                     .allowsHitTesting(false)
                     .padding(.top, 4 * unit)
             }

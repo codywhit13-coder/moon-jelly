@@ -4,6 +4,8 @@ public struct OpenRun: Codable, Equatable, Sendable {
     public let week: String
     /// 16 hex digits that decide where every rock is.
     let seed: String
+    /// Shows the server that it gave this reef to this player, and when.
+    public let ticket: String
     /// The run only counts if it starts before this time on the server's clock, in milliseconds.
     let startBy: Double
 
@@ -15,6 +17,7 @@ public struct OpenRun: Codable, Equatable, Sendable {
 public struct ContestRun: Codable, Equatable, Sendable {
     public let week: String
     public let seed: String
+    public let ticket: String
     public let taps: [Int]
     /// How long the run lasted, in timesteps.
     public let steps: Int
@@ -22,8 +25,9 @@ public struct ContestRun: Codable, Equatable, Sendable {
     public let score: Int
     public let gaps: Int
 
-    public init(week: String, game: GameState) {
+    public init(week: String, ticket: String, game: GameState) {
         self.week = week
+        self.ticket = ticket
         let digits = String(game.seed, radix: 16)
         seed = String(repeating: "0", count: 16 - digits.count) + digits
         taps = game.taps

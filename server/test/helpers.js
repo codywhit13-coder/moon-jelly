@@ -11,7 +11,7 @@ const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 export function startContest(time, options = {}) {
   const sqlite = new DatabaseSync(":memory:"), clock = { now: Date.parse(time) }, emails = [];
   sqlite.exec(schema);
-  const handle = createContest({
+  const { handle, tidy } = createContest({
     db: nodeDatabase(sqlite), secret: "test-secret-test-secret-test-secret", adminKey: ADMIN_KEY,
     launchDate: "2027-01-04", prize: "$10", now: () => clock.now, sendCode: async email => { emails.push(email); }, ...options,
   });
@@ -40,11 +40,11 @@ export function startContest(time, options = {}) {
     clock.now += Math.ceil(run.steps * 1000 / 120);
     return { run, ...await send(token, run) };
   }
-  return { handle, sqlite, clock, emails, call, join, page, start, send, plan, play };
+  return { handle, tidy, sqlite, clock, emails, call, join, page, start, send, plan, play };
 }
 
 // A simple player that taps whenever the jelly gets low. Returns null if it crashes early or misses the exact score.
-export function makeRun({ week, seed }, points) {
+export function makeRun({ week, seed, ticket = "1800000000000-0123456789abcdef" }, points) {
   const game = new Game(BigInt(`0x${seed}`));
   let sinceTap = 99;
   while (game.score < points) {
@@ -53,5 +53,5 @@ export function makeRun({ week, seed }, points) {
     sinceTap++;
     if (game.step() === "crash") return null;
   }
-  return game.score === points ? { week, seed, taps: game.taps, steps: game.stepsPlayed, score: game.score, gaps: game.reef.gapsPassed } : null;
+  return game.score === points ? { week, seed, ticket, taps: game.taps, steps: game.stepsPlayed, score: game.score, gaps: game.reef.gapsPassed } : null;
 }

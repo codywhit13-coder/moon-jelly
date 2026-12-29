@@ -25,7 +25,8 @@ final class ContestRunTests: XCTestCase {
                 copy.step()
             }
             XCTAssertEqual(copy, game)
-            let recording = ContestRun(week: "2027-01-04", game: game)
+            let recording = ContestRun(
+                week: "2027-01-04", ticket: "1799863200000-0123456789abcdef", game: game)
             XCTAssertEqual(recording.seed.count, 16)
             XCTAssertEqual(UInt64(recording.seed, radix: 16), seed)
             recordings.append(recording)

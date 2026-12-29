@@ -20,13 +20,13 @@ final class Contest {
     private let plannedSchedule = ContestSchedule(day: Setting.launch)
     /// Why the last run did not count, if it was meant for the contest.
     private(set) var lastRunNote: String?
-    /// True when the player has entered, but the next run cannot count because the server is out of reach.
-    private(set) var isNextRunMissing = false
-    /// The reef for the next run. It is asked for early, so the game never waits for it.
-    @ObservationIgnored private var nextRun: OpenRun?
+    /// Reefs for the next runs. They are asked for early, so the game never waits for them.
+    private var nextRuns: [OpenRun] = []
+    private var hasAskedForRuns = false
     @ObservationIgnored private var currentRun: OpenRun?
     @ObservationIgnored private var lastRun: ContestRun?
     @ObservationIgnored private var isPreparing = false
+    @ObservationIgnored private var isEntering = false
     @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private var needsRefresh = false
 
@@ -84,9 +84,9 @@ final class Contest {
             currentRun = nil
             return nil
         }
-        currentRun = nextRun.flatMap { notebook.canStart($0, at: .now) ? $0 : nil }
-        nextRun = nil
-        Task { await prepareRun() }
+        nextRuns.removeAll { !notebook.canStart($0, at: .now) }
+        currentRun = nextRuns.isEmpty ? nil : nextRuns.removeFirst()
+        Task { await prepareRuns() }
         return currentRun?.reef
     }
 
@@ -94,40 +94,51 @@ final class Contest {
         lastRunNote = nil
         guard isPlaying else { return }
         guard let currentRun, currentRun.reef == game.seed else {
-            lastRunNote = "No internet, so this run didn't count for the contest"
+            // Usually there was no internet. The run may also have started before the server could answer.
+            lastRun = nil
+            lastRunNote = Self.missedNote
             return
         }
         self.currentRun = nil
-        let run = ContestRun(week: currentRun.week, game: game)
+        let run = ContestRun(week: currentRun.week, ticket: currentRun.ticket, game: game)
         lastRun = run
         notebook.add(run)
-        if notebook.waiting != nil { Task { await refresh() } }
+        if !notebook.waiting.isEmpty { Task { await refresh() } }
     }
+
+    private static let missedNote = "This run isn't in the contest"
 
     private var isPlaying: Bool { token != nil && me?.isBanned != true }
 
-    /// Runs while the game is open. It keeps a fresh reef ready, sends what is still waiting and notices a new week.
+    /// True when the player has entered, but the next run cannot count because the server is out of reach.
+    var isNextRunMissing: Bool { isPlaying && hasAskedForRuns && nextRuns.isEmpty }
+
+    /// Runs while the game is open. It keeps fresh reefs ready, sends what is still waiting and notices a new week.
     func keepReady() async {
         while !Task.isCancelled {
-            await prepareRun()
-            if server != nil, notebook.waiting != nil || notebook.isPageOld(at: .now) { await refresh() }
+            await prepareRuns()
+            if server != nil, !notebook.waiting.isEmpty || notebook.isPageOld(at: .now) { await refresh() }
             try? await Task.sleep(for: .seconds(30))
         }
     }
 
-    private func prepareRun() async {
+    /// Two are kept ready, so a run that ends at once still leaves one for the next.
+    private func prepareRuns() async {
         guard let server, let token, isPlaying, !isPreparing else { return }
-        if let nextRun, notebook.canStart(nextRun, at: .now, sparing: 120) { return }
         isPreparing = true
         defer { isPreparing = false }
-        let newest = try? await server.startRun(token: token)
-        // The player may have left in the meantime.
+        for _ in 0..<3 where nextRuns.filter({ notebook.canStart($0, at: .now, sparing: 120) }).count < 2 {
+            guard let newest = try? await server.startRun(token: token) else { break }
+            // The player may have left in the meantime.
+            guard token == self.token else { return }
+            nextRuns.append(newest)
+        }
         guard token == self.token else { return }
-        if let newest { nextRun = newest }
-        isNextRunMissing = newest == nil && nextRun.map { !notebook.canStart($0, at: .now) } ?? true
+        nextRuns.removeAll { !notebook.canStart($0, at: .now) }
+        hasAskedForRuns = true
     }
 
-    /// Sends the waiting run and loads the newest scores.
+    /// Sends the waiting runs and loads the newest scores.
     func refresh() async {
         guard server != nil else { return }
         needsRefresh = true
@@ -146,7 +157,7 @@ final class Contest {
     private func refreshOnce() async {
         guard let server else { return }
         let token = token
-        let isSent = await sendWaitingRun(to: server)
+        let isSent = await sendWaitingRuns(to: server)
         do {
             // Loads even if the run did not get through, so a run that cannot be sent never hides the scores.
             let newest = try await server.page(token: token)
@@ -157,26 +168,29 @@ final class Contest {
             page = newest
             problem = isSent ? nil : .unsent
         } catch {
-            problem = .offline
+            problem = error as? ContestProblem ?? .offline
         }
     }
 
-    /// Returns false if the run has to be sent again later.
-    private func sendWaitingRun(to server: ContestServer) async -> Bool {
-        guard let token, let run = notebook.waiting else { return true }
-        do {
-            try await server.submit(run, token: token)
-        } catch ContestProblem.refused("too_busy") {
-            return false
-        } catch ContestProblem.refused(let reason) {
-            // Sending it again would not help. It was paused for too long, for example, or its week is over.
-            if run == lastRun, ["too_late", "week_is_over"].contains(reason) {
-                lastRunNote = "This run arrived too late to count for the contest"
+    /// Returns false if a run has to be sent again later.
+    private func sendWaitingRuns(to server: ContestServer) async -> Bool {
+        guard let token else { return true }
+        while let run = notebook.waiting.first {
+            do {
+                try await server.submit(run, token: token)
+                notebook.markSent(run)
+            } catch ContestProblem.refused("too_busy") {
+                return false
+            } catch ContestProblem.refused(let reason) {
+                // Sending it again would not help. It was paused for too long, for example, or its week is over.
+                notebook.remove(run)
+                if run == lastRun {
+                    lastRunNote = ["too_late", "week_is_over"].contains(reason) ? "Too late for a contest score" : Self.missedNote
+                }
+            } catch {
+                return false
             }
-        } catch {
-            return false
         }
-        notebook.remove(run)
         return true
     }
 
@@ -189,6 +203,10 @@ final class Contest {
         guard let server else { throw ContestProblem.offline }
         // An earlier try got through, but its answer did not. Entering again would make a second entry.
         if token != nil { return try await loadEntry() }
+        // The form was closed and opened again while the first try is still under way.
+        guard !isEntering else { throw ContestProblem.refused("too_busy") }
+        isEntering = true
+        defer { isEntering = false }
         let token = try await server.enter(nickname: nickname, rulesVersion: OfficialRules.shared.version)
         guard Keychain.save(token, as: Self.tokenName) else {
             // Without its key the entry would be lost, and the nickname with it.
@@ -202,7 +220,7 @@ final class Contest {
     private func loadEntry() async throws {
         await refresh()
         guard me != nil else { throw ContestProblem.offline }
-        await prepareRun()
+        await prepareRuns()
     }
 
     func rename(_ nickname: String) async throws {
@@ -253,9 +271,9 @@ final class Contest {
     private func forgetPlayer() {
         Keychain.save(nil, as: Self.tokenName)
         token = nil
-        nextRun = nil
+        nextRuns = []
+        hasAskedForRuns = false
         currentRun = nil
-        isNextRunMissing = false
         lastRun = nil
         lastRunNote = nil
         notebook.erase()

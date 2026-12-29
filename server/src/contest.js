@@ -2,7 +2,7 @@
 import { launchTime, weekAt, weekBefore } from "./calendar.js";
 import { isContestName } from "./names.js";
 import { problemWith, replay, review } from "./replay.js";
-import { hash, makeSecrets, randomCode, randomSeed, randomToken } from "./secrets.js";
+import { hash, makeSecrets, randomCode, randomTicket, randomToken } from "./secrets.js";
 
 export const RULES_VERSION = "1";
 const PAGE_LENGTH = 25, WINNER_WEEKS = 4, PLACES = 3;
@@ -17,13 +17,15 @@ const ALL_CODES_A_DAY = 90;
 // Clocks and connections are never perfect.
 const TIME_SLACK = 5_000;
 // Each run gets its own reef just before it starts. It has to start soon and arrive soon after it ends, so nobody can
-// practice a reef or work out the best taps for days. There is some room for pauses and a lost connection.
-const START_WITHIN = 10 * MINUTE, FINISH_WITHIN = 20 * MINUTE;
-// The run being played, one that is still being sent, and the next one, which the app replaces every few minutes.
-const OPEN_RUNS = 5;
+// practice a reef or work out the best taps for days. The second time begins when the reef is given, so at least
+// 20 minutes are left for pauses and a lost connection. The official rules say so too.
+const START_WITHIN = 10 * MINUTE, FINISH_WITHIN = 30 * MINUTE;
 // Runs sent in the last second of a week are saved by then.
 const SETTLING_TIME = 10 * MINUTE;
-const PAGE_LIFE = 15_000;
+// How old the shared part of the page can be, and the number of players with each score.
+const PAGE_LIFE = 15_000, COUNTS_LIFE = 5 * MINUTE;
+// Keeps the names and the database's free allowance from being used up in one day.
+const JOINS_A_DAY = 5_000;
 // Entries that never got a score are removed, so their names can be used again.
 const UNUSED_ENTRY_LIFE = 30 * DAY;
 
@@ -69,8 +71,13 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     return value;
   }
 
-  const addressOf = request => request.headers.get("CF-Connecting-IP") ?? "unknown";
-  const tokenOf = request => request.headers.get("Authorization")?.match(/^Bearer ([0-9a-zA-Z_-]{16,200})$/)?.[1];
+  // One connection can have billions of IPv6 addresses. They all share the first four groups.
+  function addressOf(request) {
+    const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    if (!address.includes(":")) return address;
+    return [...address.split("::")[0].split(":"), "0", "0", "0", "0"].slice(0, 4).join(":");
+  }
+  const tokenOf = request => request.headers.get("Authorization")?.match(/^Bearer ([0-9a-zA-Z_+/=-]{16,200})$/)?.[1];
 
   async function findPlayer(request) {
     const token = tokenOf(request);
@@ -86,15 +93,23 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
   const top = (week, count) => db.all(
     `SELECT e.player, e.score, p.nickname FROM entries e JOIN players p ON p.id = e.player WHERE ${counted} ${order} LIMIT ?`, week.id, count);
 
-  // Equal scores rank by which one reached the server first. Both counts only read the scores ahead of this one.
-  async function standing(week, player) {
-    const mine = await db.one("SELECT score, received_at FROM entries WHERE week = ? AND player = ? AND is_disqualified = 0", week.id, player.id);
+  // How many players have each score. Reading it now and then costs far less than counting for every request.
+  let counts;
+  async function scoreCounts(week, time) {
+    if (counts?.week === week.id && time - counts.readAt < COUNTS_LIFE) return counts.scores;
+    const scores = await db.all(`SELECT e.score, COUNT(*) AS players FROM entries e WHERE ${counted} GROUP BY e.score`, week.id);
+    counts = { week: week.id, readAt: time, scores };
+    return scores;
+  }
+
+  // The players on the page have their exact rank. Further down, equal scores share one that can be a few minutes old.
+  async function standing(week, player, rows, time) {
+    const mine = await db.one("SELECT score FROM entries WHERE week = ? AND player = ? AND is_disqualified = 0", week.id, player.id);
     if (!mine) return { score: null, rank: null };
-    const { ahead } = await db.one(
-      `SELECT (SELECT COUNT(*) FROM entries e WHERE ${counted} AND e.score > ?)
-       + (SELECT COUNT(*) FROM entries e WHERE ${counted} AND e.score = ? AND (e.received_at, e.player) < (?, ?)) AS ahead`,
-      week.id, mine.score, week.id, mine.score, mine.received_at, player.id);
-    return { score: mine.score, rank: ahead + 1 };
+    const place = rows.findIndex(row => row.player === player.id);
+    if (place >= 0) return { score: mine.score, rank: place + 1 };
+    const ahead = (await scoreCounts(week, time)).reduce((sum, { score, players }) => score > mine.score ? sum + players : sum, 0);
+    return { score: mine.score, rank: Math.max(rows.length, ahead) + 1 };
   }
 
   const publicRow = (row, index, me) => ({ rank: index + 1, nickname: row.nickname, score: row.score, isMe: row.player === me?.id });
@@ -128,7 +143,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     return answer({
       now: time, launchesAt, prize, sponsor, contact, rulesVersion: RULES_VERSION, isPractice: !isContest(week), week,
       rows: show(rows),
-      me: me && { nickname: me.nickname, isBanned: Boolean(me.is_banned), ...await standing(week, me), prize: await publicPrize(me, time) },
+      me: me && { nickname: me.nickname, isBanned: Boolean(me.is_banned), ...await standing(week, me, rows, time), prize: await publicPrize(me, time) },
       winners: winners.map(({ week: id, places }) => ({ week: id, top: show(places) })),
     });
   }
@@ -139,16 +154,20 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     // An adult, or a child whose parent agrees. The game never asks which, or how old the player is.
     need(isEligible === true && acceptsRules === RULES_VERSION, 400, "must_accept_rules");
     need(isContestName(nickname), 400, "nickname_not_allowed");
-    const token = randomToken();
+    const token = randomToken(), time = now();
+    const { changes: isOpen } = await db.run(
+      "INSERT INTO join_days (day, joins) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET joins = joins + 1 WHERE joins < ?", Math.floor(time / DAY), JOINS_A_DAY);
+    need(isOpen, 429, "too_busy");
     const { changes } = await db.run(
       "INSERT INTO players (id, token_hash, nickname, rules_version, joined_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-      crypto.randomUUID(), await hash(token), nickname, RULES_VERSION, now());
+      crypto.randomUUID(), await hash(token), nickname, RULES_VERSION, time);
     need(changes, 409, "nickname_taken");
     return answer({ token, nickname }, 201);
   }
 
   async function rename(request) {
     const player = await requirePlayer(request), { nickname } = await readBody(request);
+    need(await allow("JOINS", player.id), 429, "too_busy");
     need(isContestName(nickname), 400, "nickname_not_allowed");
     const { changes } = await db.run(
       "UPDATE players SET nickname = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM players WHERE nickname = ? AND id <> ?)",
@@ -161,44 +180,41 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
   // MARK: Runs
 
   // Gives the player a reef that nobody has seen before. The app asks for the next one while a run is being played.
+  // Nothing is saved. The reef is made from the ticket, the player and the server's secret, so the server can make it
+  // again when the run arrives, and nobody can make up a ticket or use another player's.
   async function startRun(request) {
     const player = await requirePlayer(request);
     need(await allow("RUNS", player.id), 429, "too_busy");
-    const time = now(), week = weekAt(time), seed = randomSeed();
-    await db.batch([
-      ["INSERT INTO open_runs (seed, player, week, given_at) VALUES (?, ?, ?, ?)", seed, player.id, week.id, time],
-      // Older ones are dropped, so nobody can collect reefs.
-      ["DELETE FROM open_runs WHERE player = ? AND seed NOT IN (SELECT seed FROM open_runs WHERE player = ? ORDER BY rowid DESC LIMIT ?)", player.id, player.id, OPEN_RUNS],
-    ]);
-    return answer({ week: week.id, seed, startBy: Math.min(time + START_WITHIN, week.endsAt) }, 201);
+    const time = now(), week = weekAt(time), ticket = randomTicket(time);
+    return answer({ week: week.id, seed: await (await loadSecrets()).reefSeed(player.id, ticket), ticket, startBy: Math.min(time + START_WITHIN, week.endsAt) }, 201);
   }
 
   async function submit(request) {
     const run = await readBody(request), player = await requirePlayer(request), problem = problemWith(run);
     need(!problem, 422, `bad_${problem}`);
-    const open = await db.one("SELECT week, given_at FROM open_runs WHERE seed = ? AND player = ?", run.seed, player.id);
-    need(open, 409, "not_open");
-    const time = now(), week = weekAt(time), length = run.steps * 1000 / 120, passed = time - open.given_at;
-    need(open.week === week.id, 409, "week_is_over");
+    need(await allow("RUNS", player.id), 429, "too_busy");
+    need(run.seed === await (await loadSecrets()).reefSeed(player.id, run.ticket), 422, "not_your_reef");
+    const time = now(), week = weekAt(time), givenAt = Number(run.ticket.split("-")[0]);
+    const length = run.steps * 1000 / 120, passed = time - givenAt;
+    need(weekAt(givenAt).id === week.id, 409, "week_is_over");
     need(length <= passed + TIME_SLACK, 422, "too_fast");
     need(passed <= length + FINISH_WITHIN, 409, "too_late");
+    // Only a better run changes anything, so sending one twice is harmless. An equal score keeps the earlier time.
+    const mine = await db.one("SELECT score FROM entries WHERE week = ? AND player = ?", week.id, player.id);
+    if (mine?.score >= run.score) return answer({ isBest: false });
     const result = replay(run);
     need(result && result.score === run.score && result.gaps === run.gaps, 422, "replay_differs");
 
-    // Saves the score and closes the run together, so neither can happen without the other.
-    // A score that only equals the player's best keeps the earlier time.
     const recording = JSON.stringify({ seed: run.seed, steps: run.steps, taps: run.taps, gaps: run.gaps, closePasses: result.closePasses, spareSeconds: Math.round((passed - length) / 1000) });
-    const [saved, closed] = await db.batch([
-      [`INSERT INTO entries (week, player, score, received_at, run)
-        SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM open_runs WHERE seed = ? AND player = ?)
-        ON CONFLICT (week, player) DO UPDATE SET score = excluded.score, received_at = excluded.received_at, run = excluded.run
-        WHERE excluded.score > entries.score AND entries.is_disqualified = 0`,
-      week.id, player.id, result.score, time, recording, run.seed, player.id],
-      ["DELETE FROM open_runs WHERE seed = ? AND player = ?", run.seed, player.id],
-    ]);
-    need(closed.changes, 409, "not_open");
-    shared = undefined;
-    return answer({ isBest: Boolean(saved.changes), ...await standing(week, player) });
+    // The player may have left or been banned a moment ago.
+    const { changes } = await db.run(
+      `INSERT INTO entries (week, player, score, received_at, run)
+       SELECT ?, id, ?, ?, ? FROM players WHERE id = ? AND is_banned = 0
+       ON CONFLICT (week, player) DO UPDATE SET score = excluded.score, received_at = excluded.received_at, run = excluded.run
+       WHERE excluded.score > entries.score AND entries.is_disqualified = 0`,
+      week.id, result.score, time, recording, player.id);
+    if (changes) shared = undefined;
+    return answer({ isBest: Boolean(changes) });
   }
 
   // MARK: Claiming a prize
@@ -246,8 +262,8 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     const { changes } = await db.run(
       "UPDATE email_codes SET tries = tries + 1 WHERE player = ? AND tries < ? AND expires_at > ?", player.id, CODE_TRIES, time);
     need(changes, 410, "code_expired");
-    const saved = await db.one("SELECT week, email, code_hash FROM email_codes WHERE player = ?", player.id);
-    need(saved.code_hash === await (await loadSecrets()).codeHash(player.id, String(code)), 400, "code_is_wrong");
+    const saved = await db.one("SELECT week, email, code_hash, tries FROM email_codes WHERE player = ?", player.id);
+    need(saved.code_hash === await (await loadSecrets()).codeHash(player.id, String(code)), ...saved.tries < CODE_TRIES ? [400, "code_is_wrong"] : [410, "code_expired"]);
     await db.run("DELETE FROM email_codes WHERE player = ?", player.id);
     const claimed = await db.run(
       `UPDATE prizes SET claimed_at = ?, email = ? WHERE week = ? AND player = ? AND claimed_at IS NULL AND offered_at > ?
@@ -272,7 +288,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     await db.batch([
       ["UPDATE email_sends SET player = '' WHERE player = ?", player.id],
       ["DELETE FROM prizes WHERE player = ? AND claimed_at IS NULL", player.id],
-      ...["entries", "open_runs", "email_codes"].map(table => [`DELETE FROM ${table} WHERE player = ?`, player.id]),
+      ...["entries", "email_codes"].map(table => [`DELETE FROM ${table} WHERE player = ?`, player.id]),
       ["DELETE FROM players WHERE id = ?", player.id],
     ]);
     shared = undefined;
@@ -291,8 +307,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
   // The seed and the taps are enough to watch the run again.
   async function results(request, url) {
     await requireAdmin(request);
-    const time = now(), week = url.searchParams.get("week") ?? weekBefore(weekAt(time)).id;
-    await tidy(time);
+    const week = url.searchParams.get("week") ?? weekBefore(weekAt(now())).id;
     const { decrypt } = await loadSecrets(), day = value => value && new Date(value).toISOString();
     const rows = await db.all(
       `SELECT e.player, e.score, e.received_at, e.run, p.nickname, p.joined_at
@@ -313,12 +328,14 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     return answer({ week, isContest: weekAt(launchesAt).id <= week, places, prizes });
   }
 
-  async function tidy(time) {
+  // Runs once a day.
+  async function tidy() {
+    const time = now();
     await forgetOldCodes(time);
-    await db.run("DELETE FROM open_runs WHERE given_at < ?", time - DAY);
+    await db.run("DELETE FROM join_days WHERE day < ?", Math.floor(time / DAY));
     await db.run(
       `DELETE FROM players WHERE joined_at < ? AND is_banned = 0 AND id NOT IN (SELECT player FROM entries)
-       AND id NOT IN (SELECT player FROM prizes) AND id NOT IN (SELECT player FROM open_runs)`, time - UNUSED_ENTRY_LIFE);
+       AND id NOT IN (SELECT player FROM prizes)`, time - UNUSED_ENTRY_LIFE);
   }
 
   // Tells a player in the game that they won. The organizer does this after checking the run, and again with the
@@ -356,7 +373,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     const [where, ...values] = week === undefined ? ["player = ?", player] : ["player = ? AND week = ?", player, week];
     const statements = [
       [`UPDATE entries SET is_disqualified = 1 WHERE ${where}`, ...values],
-      ...["open_runs", "email_codes"].map(table => [`DELETE FROM ${table} WHERE ${where}`, ...values]),
+      [`DELETE FROM email_codes WHERE ${where}`, ...values],
       [`DELETE FROM prizes WHERE paid_at IS NULL AND ${where}`, ...values],
     ];
     if (week === undefined) statements.unshift(["UPDATE players SET is_banned = 1 WHERE id = ?", player]);
@@ -381,7 +398,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     "POST /v1/admin/disqualify": disqualify,
   };
 
-  return async function handle(request) {
+  async function handle(request) {
     const url = new URL(request.url), route = routes[`${request.method} ${url.pathname}`];
     try {
       need(route, 404, "not_found");
@@ -393,5 +410,6 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
       console.error("Contest request failed:", request.method, url.pathname, error?.name);
       return answer({ error: "server_problem" }, 500);
     }
-  };
+  }
+  return { handle, tidy };
 }
