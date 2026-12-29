@@ -52,8 +52,10 @@ struct ClaimView: View {
 
     private func field(_ title: String, text: Binding<String>, hint: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title)
+            Text(title).accessibilityHidden(true)
             TextField(title, text: text, prompt: Text(verbatim: ""))
+                // An empty prompt also hides the title from VoiceOver.
+                .accessibilityLabel(title)
                 .font(.body)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
