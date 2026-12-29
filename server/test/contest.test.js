@@ -211,8 +211,8 @@ test("leaving and joining again does not get around the email limits", async () 
   const token = await join("Again");
   refused(await start(token, "target@example.com"), 429, "too_many_codes");
 
-  // The whole contest stays within its share of Resend's free plan.
-  for (let i = 0; i < 47; i++) sqlite.prepare("INSERT INTO email_sends VALUES (?, '', ?)").run(`other ${i}`, clock.now);
+  // The whole contest stays within Resend's free plan.
+  for (let i = 0; i < 87; i++) sqlite.prepare("INSERT INTO email_sends VALUES (?, '', ?)").run(`other ${i}`, clock.now);
   refused(await start(token, "new@example.com"), 429, "too_many_codes");
   clock.now += 86_400_001;
   assert.equal((await start(token, "new@example.com")).status, 200);
