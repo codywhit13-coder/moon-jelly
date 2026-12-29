@@ -39,7 +39,20 @@ save_screenshots() {
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$folder/manifest.json" |
     while IFS=$'\t' read -r file name; do
       # A failed test also saves text files and a recording of the screen.
-      [[ "$file" == *.png ]] || { [[ "$file" == *.* ]] || rm "$folder/$file"; continue; }
+      case "$file" in
+        *.png) ;;
+        *.mp4)
+          # The full recording is hundreds of megabytes.
+          avconvert --preset PresetLowQuality --source "$folder/$file" --output "$folder/recording.mov" >/dev/null || true
+          rm "$folder/$file"
+          continue
+          ;;
+        *.txt) continue ;;
+        *)
+          rm "$folder/$file"
+          continue
+          ;;
+      esac
       sips -Z 1400 -s format jpeg -s formatOptions 80 "$folder/$file" --out "$folder/${name%%_*}.jpg" >/dev/null
       rm "$folder/$file"
     done
@@ -53,7 +66,7 @@ save_crash_reports() {
   # Its log can only be read while it is on.
   xcrun simctl boot "$2" 2>/dev/null || true
   xcrun simctl spawn "$2" log show --last 6m --style compact \
-    --predicate 'eventMessage CONTAINS[c] "moonjelly" AND (eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "watchdog" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "kill")' \
+    --predicate 'eventMessage CONTAINS[c] "moonjelly" AND NOT eventMessage CONTAINS "xctrunner" AND process != "testmanagerd" AND (eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "watchdog" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "kill")' \
     > "$folder/system.log" 2>/dev/null || true
   # Readable on the run's page without signing in.
   { grep -hiE "watchdog|exited|crash|jetsam|killed" "$folder/system.log" || true; } | tail -4 | cut -c1-500 |

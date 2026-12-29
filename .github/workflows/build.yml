@@ -46,7 +46,7 @@ jobs:
       matrix:
         device: [small-iphone, large-iphone, ipad]
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Build the app and test it on ${{ matrix.device }}

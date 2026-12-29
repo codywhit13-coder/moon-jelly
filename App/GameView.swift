@@ -12,6 +12,7 @@ struct GameView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: GameViewController, context: Context) {
+        controller.isCovered = isCovered
         // The space bar works again after a menu closes.
         if !isCovered { controller.becomeFirstResponder() }
     }
@@ -20,6 +21,14 @@ struct GameView: UIViewControllerRepresentable {
 /// Owns the game view and receives keyboard presses. Taps and trackpad clicks go to the scene.
 final class GameViewController: UIViewController {
     private let scene: GameScene
+    /// Nobody looks at the water behind another screen, so it is drawn less often to save power.
+    var isCovered = false {
+        didSet {
+            guard isCovered != oldValue else { return }
+            (viewIfLoaded as? SKView)?.preferredFramesPerSecond = framesPerSecond
+        }
+    }
+    private var framesPerSecond: Int { isCovered ? 30 : 120 }
 
     init(model: GameModel) {
         scene = GameScene(model: model)
@@ -35,7 +44,7 @@ final class GameViewController: UIViewController {
 
     override func loadView() {
         let gameView = SKView()
-        gameView.preferredFramesPerSecond = 120
+        gameView.preferredFramesPerSecond = framesPerSecond
         gameView.ignoresSiblingOrder = true
         gameView.isMultipleTouchEnabled = true
         gameView.isAccessibilityElement = true

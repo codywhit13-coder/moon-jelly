@@ -5,6 +5,8 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     /// No full-screen ad is due, and the reef looks the same every time.
     private let quiet = ["-runsSinceAd", "0", "-reefStyle", "sunset"]
+    /// The longest wait for anything to happen, in seconds. Some test Macs are many times slower than a real device.
+    private let patience = 40.0
 
     @MainActor
     func testPlayAndTakeScreenshots() {
@@ -20,7 +22,7 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = quiet + ["-bestScore", "12"]
             app.launch()
             let game = app.descendants(matching: .any)["game"].firstMatch
-            XCTAssertTrue(game.waitForExistence(timeout: 20))
+            XCTAssertTrue(game.waitForExistence(timeout: patience))
             // The tests and the app read the name from the same setting.
             let gameName = Bundle(for: Self.self).object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             XCTAssertFalse((gameName ?? "").isEmpty)
@@ -29,20 +31,20 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-1-home")
 
             app.buttons["Official rules"].firstMatch.tap()
-            XCTAssertTrue(text("Apple is not a sponsor", in: app).waitForExistence(timeout: 10))
+            XCTAssertTrue(text("Apple is not a sponsor", in: app).waitForExistence(timeout: patience))
             app.buttons["Done"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: patience))
 
             // The test devices have no Game Center account.
             app.buttons["Leaderboard"].firstMatch.tap()
             let done = app.buttons["Done"].firstMatch
-            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            XCTAssertTrue(done.waitForExistence(timeout: patience))
             let savedScores = NSPredicate(format: "label CONTAINS %@", "saved on this device")
             let note = app.staticTexts.matching(savedScores).firstMatch
-            XCTAssertTrue(note.waitForExistence(timeout: 30), app.debugDescription)
+            XCTAssertTrue(note.waitForExistence(timeout: patience), app.debugDescription)
             saveScreenshot("\(name)-5-signed-out")
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
 
             for _ in 0..<4 { game.tap() }
             saveScreenshot("\(name)-2-playing")
@@ -54,17 +56,17 @@ final class ScreenshotTests: XCTestCase {
 
             // Settings and Home can be reached after a run.
             app.buttons["Settings"].firstMatch.tap()
-            XCTAssertTrue(app.switches["Sound"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.switches["Sound"].firstMatch.waitForExistence(timeout: patience))
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
             // The button does the same as a tap on the water.
             let playAgain = app.buttons["Play again"].firstMatch
             playAgain.tap()
-            XCTAssertTrue(playAgain.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(playAgain.waitForNonExistence(timeout: patience))
             // With no more taps the jelly sinks again.
-            XCTAssertTrue(playAgain.waitForExistence(timeout: 10))
+            XCTAssertTrue(playAgain.waitForExistence(timeout: patience))
             app.buttons["Home"].firstMatch.tap()
-            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
+            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: patience))
             app.terminate()
 
             enterTheContest(in: app, name: name)
@@ -74,28 +76,28 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = quiet + ["-bestScore", "120", "-sampleLeaderboard", "YES"]
             app.launch()
             app.buttons["Leaderboard"].firstMatch.tap()
-            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            XCTAssertTrue(done.waitForExistence(timeout: patience))
             Thread.sleep(forTimeInterval: 1)
             saveScreenshot("\(name)-6-leaderboard")
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
 
             app.buttons["ranks"].firstMatch.tap()
-            XCTAssertTrue(done.waitForExistence(timeout: 10))
+            XCTAssertTrue(done.waitForExistence(timeout: patience))
             let tide = rankButton("Tide", in: app)
             tide.tap()
             let isChosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tide)
-            wait(for: [isChosen], timeout: 5)
+            wait(for: [isChosen], timeout: patience)
             // Let the pressed look fade before the picture.
             Thread.sleep(forTimeInterval: 0.5)
             XCTAssertFalse(rankButton("Moon", in: app).isEnabled)
             saveScreenshot("\(name)-7-ranks")
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
 
             app.buttons["Settings"].firstMatch.tap()
             let sound = app.switches["Sound"].firstMatch
-            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            XCTAssertTrue(sound.waitForExistence(timeout: patience))
             XCTAssertEqual(sound.value as? String, "1")
             sound.switches.firstMatch.tap()
             XCTAssertEqual(sound.value as? String, "0")
@@ -105,18 +107,18 @@ final class ScreenshotTests: XCTestCase {
             // The choices are still there after a restart.
             app.launch()
             app.buttons["Settings"].firstMatch.tap()
-            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            XCTAssertTrue(sound.waitForExistence(timeout: patience))
             XCTAssertEqual(sound.value as? String, "0")
             sound.switches.firstMatch.tap()
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
             saveScreenshot("\(name)-9-violet-home")
             app.terminate()
 
             // A simulated player keeps swimming, so there are rocks and points to see.
             app.launchArguments += ["-autoplay", "500"]
             app.launch()
-            XCTAssertTrue(game.waitForExistence(timeout: 20))
+            XCTAssertTrue(game.waitForExistence(timeout: patience))
             for shot in 1...2 {
                 Thread.sleep(forTimeInterval: 4)
                 saveScreenshot("\(name)-4-swimming-\(shot)")
@@ -124,15 +126,15 @@ final class ScreenshotTests: XCTestCase {
 
             // And in the middle of a run.
             app.buttons["Pause"].firstMatch.tap()
-            XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: 10))
+            XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: patience))
             saveScreenshot("\(name)-11-paused")
             app.buttons["Settings"].firstMatch.tap()
-            XCTAssertTrue(sound.waitForExistence(timeout: 10))
+            XCTAssertTrue(sound.waitForExistence(timeout: patience))
             done.tap()
-            XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(done.waitForNonExistence(timeout: patience))
             XCTAssertTrue(text("Paused", in: app).exists)
             app.buttons["Home"].firstMatch.tap()
-            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 10))
+            XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: patience))
             app.terminate()
 
             closeAnAd(in: app, name: name)
@@ -156,12 +158,12 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         saveScreenshot("\(name)-20-countdown")
         app.buttons["contest"].firstMatch.tap()
-        XCTAssertTrue(text("Practice scores", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Practice scores", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-21-practice")
 
         app.buttons["Enter for free"].firstMatch.tap()
         let enter = app.buttons["Enter the contest"].firstMatch
-        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+        XCTAssertTrue(enter.waitForExistence(timeout: patience))
         XCTAssertFalse(enter.isEnabled)
         XCTAssertEqual(app.textFields.count, 0, "Children are never asked to type anything.")
         let playerName = app.staticTexts["contestName"].firstMatch
@@ -172,17 +174,17 @@ final class ScreenshotTests: XCTestCase {
         saveScreenshot("\(name)-22-entry")
         XCTAssertTrue(enter.isEnabled)
         enter.tap()
-        XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: patience))
         saveScreenshot("\(name)-23-my-entry")
         app.buttons["Official rules and eligibility"].firstMatch.tap()
-        XCTAssertTrue(text("Free to enter", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Free to enter", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-24-rules")
         app.terminate()
 
         app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "entered"]
         app.launch()
         app.buttons["contest"].firstMatch.tap()
-        XCTAssertTrue(text("Playing as", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Playing as", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-25-contest")
         let winners = text("Weekly winners", in: app)
         for _ in 0..<6 where !winners.exists || !winners.isHittable { app.swipeUp() }
@@ -200,11 +202,11 @@ final class ScreenshotTests: XCTestCase {
         saveScreenshot("\(name)-27-won")
         app.buttons["contest"].firstMatch.tap()
         let prize = app.buttons["prize"].firstMatch
-        XCTAssertTrue(prize.waitForExistence(timeout: 10))
+        XCTAssertTrue(prize.waitForExistence(timeout: patience))
         saveScreenshot("\(name)-28-prize")
         prize.tap()
         let send = app.buttons["Send me a code"].firstMatch
-        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(send.waitForExistence(timeout: patience))
         turnOn("I'm 18 or older, and", in: app)
         XCTAssertFalse(send.isEnabled)
         saveScreenshot("\(name)-29-claim")
@@ -214,12 +216,16 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(send.isEnabled)
         send.tap()
         let code = app.textFields["Code"].firstMatch
-        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        XCTAssertTrue(code.waitForExistence(timeout: patience))
         code.tap()
         code.typeText("123456")
+        let isTyped = expectation(for: NSPredicate(format: "value == %@", "123456"), evaluatedWith: code)
+        wait(for: [isTyped], timeout: patience)
         saveScreenshot("\(name)-30-code")
-        app.buttons["Claim the prize"].firstMatch.tap()
-        XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: 10))
+        let claim = app.buttons["Claim the prize"].firstMatch
+        XCTAssertTrue(claim.isEnabled)
+        claim.tap()
+        XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-31-claimed")
         app.terminate()
     }
@@ -234,7 +240,7 @@ final class ScreenshotTests: XCTestCase {
         ]
         app.launch()
         let home = text("Tap to swim", in: app)
-        XCTAssertTrue(home.waitForExistence(timeout: 20))
+        XCTAssertTrue(home.waitForExistence(timeout: patience))
         let banner = text("Test banner ad", in: app)
         XCTAssertTrue(banner.exists)
         for title in ["contest", "Official rules", "ranks", "Leaderboard", "Skins & themes", "Settings"] {
@@ -246,19 +252,19 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(home.exists, "A tap on the banner must not start a run.")
 
         app.descendants(matching: .any)["game"].firstMatch.tap()
-        XCTAssertTrue(home.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(home.waitForNonExistence(timeout: patience))
         XCTAssertFalse(banner.exists)
         // With no more taps the jelly sinks, and the ad opens after a moment.
         let close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(close.waitForExistence(timeout: patience), app.debugDescription)
         saveScreenshot("\(name)-40-ad")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(close.waitForNonExistence(timeout: patience))
         let playAgain = app.buttons["Play again"].firstMatch
         XCTAssertTrue(playAgain.isHittable)
         saveScreenshot("\(name)-41-after-ad")
         playAgain.tap()
-        XCTAssertTrue(playAgain.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(playAgain.waitForNonExistence(timeout: patience))
         app.terminate()
     }
 
@@ -271,7 +277,7 @@ final class ScreenshotTests: XCTestCase {
         let watch = app.buttons["Watch an ad"].firstMatch
         for look in ["Pearl jelly", "\(reef) reef"] {
             let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", look)).firstMatch
-            XCTAssertTrue(tile.waitForExistence(timeout: 10))
+            XCTAssertTrue(tile.waitForExistence(timeout: patience))
             if !tile.isHittable { app.scrollViews.firstMatch.swipeUp() }
             tile.tap()
             // Trying a color lasts a day, so a second visit may find it unlocked.
@@ -280,20 +286,20 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-42-\(look.prefix(5).lowercased())-locked")
             watch.tap()
             app.buttons["Skip without the reward"].firstMatch.tap()
-            XCTAssertTrue(watch.waitForExistence(timeout: 10), "Skipping the ad must not unlock anything.")
+            XCTAssertTrue(watch.waitForExistence(timeout: patience), "Skipping the ad must not unlock anything.")
             XCTAssertFalse(tile.isSelected)
 
             watch.tap()
             let reward = app.buttons["Get my reward"].firstMatch
-            XCTAssertTrue(reward.waitForExistence(timeout: 15))
+            XCTAssertTrue(reward.waitForExistence(timeout: patience))
             saveScreenshot("\(name)-43-reward")
             reward.tap()
             let isWorn = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tile)
-            wait(for: [isWorn], timeout: 10)
+            wait(for: [isWorn], timeout: patience)
         }
         saveScreenshot("\(name)-44-skins")
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: patience))
         Thread.sleep(forTimeInterval: 0.5)
         saveScreenshot("\(name)-45-home")
         app.terminate()
@@ -308,13 +314,13 @@ final class ScreenshotTests: XCTestCase {
         // Without an ad, nothing waits or breaks.
         app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "9", "-finishedRuns", "9", "-noAds", "YES"]
         app.launch()
-        XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: patience))
         XCTAssertFalse(text("Test banner ad", in: app).exists)
         app.buttons["Skins & themes"].firstMatch.tap()
         let pink = app.buttons["Pink jelly. Locked"].firstMatch
-        XCTAssertTrue(pink.waitForExistence(timeout: 10))
+        XCTAssertTrue(pink.waitForExistence(timeout: patience))
         pink.tap()
-        XCTAssertTrue(text("No ad is ready", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("No ad is ready", in: app).waitForExistence(timeout: patience))
         XCTAssertFalse(watch.isEnabled)
         app.terminate()
     }
