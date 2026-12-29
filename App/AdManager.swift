@@ -14,8 +14,8 @@ enum AdKind {
 protocol AdNetwork {
     /// False while an ad is still loading and without internet.
     func isReady(_ kind: AdKind) -> Bool
-    /// Returns when the ad has closed. True if it was watched to the end.
-    func show(_ kind: AdKind, over presenter: UIViewController) async -> Bool
+    /// Returns when the ad has closed. True if it was watched to the end, and nil if it never opened.
+    func show(_ kind: AdKind, over presenter: UIViewController) async -> Bool?
     /// Fits in `AdBanner.size`. Nil while there is no ad to show.
     func banner() -> AnyView?
 }
@@ -36,7 +36,7 @@ final class AdManager {
     }
 
     var isOn: Bool { network != nil }
-    var canEarnReward: Bool { !isShowingAd && network?.isReady(.reward) == true }
+    var canEarnReward: Bool { network?.isReady(.reward) == true }
 
     func banner() -> AnyView? { network?.banner() }
 
@@ -69,8 +69,8 @@ final class AdManager {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         var top = scenes.first { $0.activationState == .foregroundActive }?.keyWindow?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let top, !top.isBeingPresented, !top.isBeingDismissed else { return nil }
-        return top
+        guard let front = top, !front.isBeingPresented, !front.isBeingDismissed else { return nil }
+        return front
     }
 }
 

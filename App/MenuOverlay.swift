@@ -139,7 +139,7 @@ struct MenuOverlay: View {
     private func contestButtons(unit: Double) -> some View {
         VStack(alignment: .trailing, spacing: 0) {
             Button {
-                model.sheet = .leaderboard
+                model.open(.leaderboard)
             } label: {
                 ContestBanner(
                     contest: model.contest, unit: unit, textSize: min(textSize, 1.15), announcesPrize: true)
@@ -148,7 +148,7 @@ struct MenuOverlay: View {
             .hoverEffect(.highlight)
             .accessibilityIdentifier("contest")
             Button {
-                model.sheet = .rules
+                model.open(.rules)
             } label: {
                 OutlinedText(text: "Official rules", size: 14 * unit, outline: 4.5 * unit)
                     .padding(.horizontal, 10 * unit)
@@ -166,7 +166,7 @@ struct MenuOverlay: View {
         let best = model.best > 0 ? "Best \(model.best)" : nil
         let next = model.target.map { "Next: \($0.text)" }
         return Button {
-            model.sheet = .ranks
+            model.open(.ranks)
         } label: {
             HStack(spacing: 10 * unit) {
                 Image(uiImage: Art.image(rank.seal))
@@ -203,7 +203,7 @@ struct MenuOverlay: View {
     }
 
     private func button(_ title: String, opens sheet: GameModel.Sheet, unit: Double) -> some View {
-        button(title, unit: unit) { model.sheet = sheet }
+        button(title, unit: unit) { model.open(sheet) }
     }
 
     private func button(_ title: String, unit: Double, action: @escaping () -> Void) -> some View {
@@ -225,7 +225,7 @@ struct MenuOverlay: View {
 
     private func settingsButton(width: Double, height: Double, unit: Double) -> some View {
         Button {
-            model.sheet = .settings
+            model.open(.settings)
         } label: {
             Image(systemName: "gearshape.fill")
                 .resizable()

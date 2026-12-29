@@ -71,11 +71,11 @@ struct LeaderboardView: View {
         case .connecting:
             ProgressView("Connecting to Game Center")
         case .signedOut:
-            signedOut
+            scrollsIfNeeded { signedOut }
         case .signedIn:
             switch content {
             case .loading: ProgressView("Loading scores")
-            case .failed: failed
+            case .failed: scrollsIfNeeded { failed }
             case .loaded(let page) where page.rows.isEmpty:
                 if page.isOpen {
                     note("No scores yet", "Finish a run with at least 1 point to be the first.")
@@ -84,6 +84,15 @@ struct LeaderboardView: View {
                 }
             case .loaded(let page): list(page)
             }
+        }
+    }
+
+    /// For large text on a small screen.
+    private func scrollsIfNeeded(@ViewBuilder content: () -> some View) -> some View {
+        let content = content()
+        return ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
         }
     }
 

@@ -272,11 +272,11 @@ final class ScreenshotTests: XCTestCase {
         for look in ["Pearl jelly", "\(reef) reef"] {
             let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", look)).firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: 10))
-            if !tile.isHittable { app.swipeUp() }
+            if !tile.isHittable { app.scrollViews.firstMatch.swipeUp() }
             tile.tap()
             // Trying a color lasts a day, so a second visit may find it unlocked.
             guard !tile.isSelected else { continue }
-            if !watch.isHittable { app.swipeDown() }
+            XCTAssertTrue(watch.isHittable, "The button stays in view while the choices scroll.")
             saveScreenshot("\(name)-42-\(look.prefix(5).lowercased())-locked")
             watch.tap()
             app.buttons["Skip without the reward"].firstMatch.tap()

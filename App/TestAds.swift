@@ -12,12 +12,12 @@ struct TestAds: AdNetwork {
         #endif
     }
 
-    func show(_ kind: AdKind, over presenter: UIViewController) async -> Bool {
+    func show(_ kind: AdKind, over presenter: UIViewController) async -> Bool? {
         await withCheckedContinuation { continuation in
             let ad = TestAdController(kind: kind) { continuation.resume(returning: $0) }
             presenter.present(ad, animated: true)
             // Never wait for an ad that the system refused to open.
-            if ad.presentingViewController == nil { ad.finish() }
+            if ad.presentingViewController == nil { ad.refuse() }
         }
     }
 
@@ -28,10 +28,10 @@ struct TestAds: AdNetwork {
 
 /// Real ads also open as a screen of their own, above everything else.
 private final class TestAdController: UIHostingController<TestAdView> {
-    private var onClose: ((Bool) -> Void)?
+    private var onClose: ((Bool?) -> Void)?
     private var isComplete = false
 
-    init(kind: AdKind, onClose: @escaping (Bool) -> Void) {
+    init(kind: AdKind, onClose: @escaping (Bool?) -> Void) {
         self.onClose = onClose
         super.init(rootView: TestAdView(kind: kind, close: { _ in }))
         rootView = TestAdView(
@@ -51,14 +51,28 @@ private final class TestAdController: UIHostingController<TestAdView> {
 
     override var prefersStatusBarHidden: Bool { true }
 
-    /// However the ad was closed, the game hears about it once.
+    // However the ad was closed, the game hears about it once.
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Closing the whole window on an iPad may skip the usual goodbye.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(finish), name: UIScene.didDisconnectNotification,
+            object: view.window?.windowScene)
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         finish()
     }
 
-    func finish() {
+    @objc private func finish() {
         onClose?(isComplete)
+        onClose = nil
+    }
+
+    func refuse() {
+        onClose?(nil)
         onClose = nil
     }
 }

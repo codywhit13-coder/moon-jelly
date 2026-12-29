@@ -81,6 +81,8 @@ final class GameScene: SKScene {
         // Players in the contest get a reef from its server. Everyone else gets a random one.
         let newSeed = game.isWaitingToStart ? model.contest.startRun() ?? .random(in: .min ... .max) : nil
         guard game.pulse(newSeed: newSeed) else { return }
+        // At once, so an ad that is about to open sees that a run has started.
+        updateScreen()
         timeSincePulse = 0
         timeSinceCrash = 10
         feedback.tap()
@@ -346,6 +348,10 @@ final class GameScene: SKScene {
         targetLabel.isHidden = game.phase != .running || isRunPaused || target == nil
         targetLabel.show(target?.text ?? "")
 
+        updateScreen()
+    }
+
+    private func updateScreen() {
         let screen = currentScreen
         if model.screen != screen { model.screen = screen }
     }

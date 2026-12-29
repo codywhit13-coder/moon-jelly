@@ -50,6 +50,12 @@ final class GameModel {
     /// True while another screen is in front of the game.
     var isCovered: Bool { sheet != nil || ads.isShowingAd }
 
+    /// Opens a screen, unless an ad opened under the player's finger.
+    func open(_ newSheet: Sheet) {
+        guard !ads.isShowingAd else { return }
+        sheet = newSheet
+    }
+
     /// What to beat next, for the menus.
     var target: NextTarget? {
         NextTarget.choose(score: best, rivals: gameCenter.rivals)

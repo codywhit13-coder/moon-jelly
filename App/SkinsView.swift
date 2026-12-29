@@ -27,10 +27,10 @@ struct SkinsView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         heading("Jelly colors")
-                        grid(columns: 3) { ForEach(JellyColor.allCases, id: \.self) { tile(.jelly($0)) } }
+                        grid(JellyColor.allCases.map { .jelly($0) }, columns: 3)
                         heading("Reef styles")
                             .padding(.top, 6)
-                        grid(columns: 2) { ForEach(ReefStyle.allCases, id: \.self) { tile(.reef($0)) } }
+                        grid(ReefStyle.allCases.map { .reef($0) }, columns: 2)
                     }
                     .padding([.horizontal, .bottom])
                 }
@@ -128,9 +128,14 @@ struct SkinsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func grid(columns: Int, @ViewBuilder content: () -> some View) -> some View {
-        let column = GridItem(.flexible(), spacing: 8)
-        return LazyVGrid(columns: Array(repeating: column, count: columns), spacing: 8) { content() }
+    private func grid(_ looks: [Look], columns: Int) -> some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(Array(stride(from: 0, to: looks.count, by: columns)), id: \.self) { first in
+                GridRow {
+                    ForEach(first..<min(first + columns, looks.count), id: \.self) { tile(looks[$0]) }
+                }
+            }
+        }
     }
 
     private func tile(_ look: Look) -> some View {

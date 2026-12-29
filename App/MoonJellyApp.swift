@@ -37,7 +37,7 @@ struct MoonJellyApp: App {
                 // A good moment to send scores that were made offline.
                 guard scenePhase == .active else { return }
                 model.gameCenter.sync()
-                if model.screen != .playing { model.updateColor() }
+                if model.screen == .home || model.screen == .gameOver { model.updateColor() }
                 Task { await model.contest.refresh() }
             }
         }
