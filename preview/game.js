@@ -15,7 +15,7 @@ const Ink = "#34122f", Paper = "#fff0d3";
 
 const canvas = document.getElementById("game"), context = canvas.getContext("2d");
 const stage = document.getElementById("stage"), device = document.getElementById("device");
-const screenBox = document.getElementById("screen"), menus = document.getElementById("menus");
+const screenBox = document.getElementById("screen"), menus = document.getElementById("menus"), front = document.getElementById("front");
 const calmQuery = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Some viewers block saved data. The preview then remembers the best score until it is closed.
@@ -33,13 +33,16 @@ let title = null;
 function loadImages() {
   const names = ["backgrounds/water", "backgrounds/far", "backgrounds/mid", "backgrounds/surface", "backgrounds/sand", "backgrounds/wall", "sprites/impact", "sprites/jelly-crashed", "sprites/bubble", "sprites/puff", "sprites/spark", "sprites/shard"];
   for (let i = 1; i <= 3; i++) names.push(`sprites/rock-lower-${i}`, `sprites/rock-upper-${i}`, ...Ranks.map(rank => `sprites/jelly-${rank.color}-${i}`));
-  return Promise.all(names.map(async name => { const image = new Image(); image.src = `/assets/${name}.png`; await image.decode(); images[name.split("/")[1]] = image; }));
+  const styled = names.filter(name => /back|rock/.test(name)).flatMap(name => ["moonlight", "kelp", "candy"].map(style => `${name}-${style}.webp`));
+  return Promise.all([...names.map(name => `${name}.png`), ...styled].map(async name => { const image = new Image(); image.src = `/assets/${name}`; await image.decode(); images[name.split("/")[1].split(".")[0]] = image; }));
 }
+// Rocks and scenery in the chosen style.
+const reefImage = name => images[looks.reef === "sunset" ? name : `${name}-${looks.reef}`];
 
 // MARK: Input
 
 function input() {
-  if (sheet) return;
+  if (sheet || looks.ad) return;
   if (paused) { paused = false; leftover = 0; }
   const couldPlay = game.phase !== "over" || game.canRestart;
   game.pulse();
@@ -50,13 +53,14 @@ function input() {
   for (let i = 0; i < 3; i++) emit("bubble", { x: random(-8, 8), y: -18, vx: random(-85, -45), vy: random(-40, 30), size: random(4, 8), life: 0.8, lift: 90 });
 }
 function pause() { if (game.phase === "running") paused = true; }
-function goHome() { if (game.phase === "running") finish(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; particles = []; popups = []; }
+function goHome() { if (game.phase === "running") finish(); updateColor(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; particles = []; popups = []; }
 function finish() {
   const oldRank = rankFor(best);
   isNewBest = game.score > best;
   if (isNewBest) { best = game.score; storage?.setItem("bestScore", best); }
   newRank = rankFor(best) === oldRank ? null : rankFor(best);
   if (newRank) wear(newRank.color);
+  updateColor(); countRun();
 }
 function wear(name) { color = name; storage?.setItem("jellyColor", name); }
 
@@ -129,6 +133,10 @@ function resize() {
   const fit = Math.min((stage.clientWidth - 24) / width, (stage.clientHeight - 12) / height), ratio = window.devicePixelRatio || 1;
   screenBox.style.width = canvas.style.width = `${width * fit}px`;
   screenBox.style.height = canvas.style.height = `${height * fit}px`;
+  // Points of the real screen, and the room under the home menu. Short iPads need a little more for the banner.
+  const unit = Math.min(width / Config.playWidth, height / Config.playHeight), inset = width === 375 ? 6 : width === 440 ? 34 : 20, margin = (height - Config.playHeight * unit) / 2;
+  screenBox.style.setProperty("--p", `${fit}px`); screenBox.style.setProperty("--inset", `${inset * fit}px`);
+  screenBox.style.setProperty("--below", `${Math.max(56 * unit, adsOn() ? inset + 64 - margin : 0) * fit}px`);
   screenBox.style.setProperty("--u", `${Math.min(width / Config.playWidth, height / Config.playHeight) * fit}px`);
   canvas.width = Math.max(1, Math.round(width * fit * ratio));
   canvas.height = Math.max(1, Math.round(height * fit * ratio));
@@ -173,27 +181,27 @@ function draw() {
   // A shake that dies away.
   const shake = calm || paused || sinceCrash > Juice.shakeTime || freeze > 0 ? 0 : Juice.shakeSize * Math.exp(-sinceCrash * 8);
   const shakeX = shake * 0.4 * Math.sin(sinceCrash * 71), shakeY = shake * Math.cos(sinceCrash * 58);
-  context.setTransform(1, 0, 0, 1, 0, 0); context.fillStyle = "#43163c"; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.setTransform(1, 0, 0, 1, 0, 0); context.fillStyle = PlainInks[looks.reef][0]; context.fillRect(0, 0, canvas.width, canvas.height);
   context.setTransform(pixels, 0, 0, -pixels, (side + shakeX) * pixels, (above + Config.playHeight + shakeY) * pixels);
 
   const blend = game.phase === "running" ? leftover / Config.timestep : 1;
   const behind = game.reef.speed * Config.timestep * (1 - blend), scrolled = Math.max(0, distance - behind), scenery = calm ? 0 : scrolled;
-  place(images.water, 0, SKY_BOTTOM, Config.playWidth, SKY_HEIGHT);
-  placeTiles(images.far, scenery * Juice.farSpeed, 26, 250);
-  placeTiles(images.mid, scenery * Juice.midSpeed, 14, 210);
+  place(reefImage("water"), 0, SKY_BOTTOM, Config.playWidth, SKY_HEIGHT);
+  placeTiles(reefImage("far"), scenery * Juice.farSpeed, 26, 250);
+  placeTiles(reefImage("mid"), scenery * Juice.midSpeed, 14, 210);
   if (!calm) for (let i = 0; i < 6; i++) {
     const rise = (seconds * (16 + i * 4) + i * 97) % 600, x = ((i * 83 - scrolled * 0.35) % 380 + 380) % 380 - 10 + Math.sin(seconds + i) * 4;
     context.globalAlpha = 0.6; centered(images.bubble, x, rise, 5 + i % 3 * 3);
   }
   context.globalAlpha = 1;
-  placeTiles(images.surface, scenery * 0.4, Config.playHeight - 12, 26);
+  placeTiles(reefImage("surface"), scenery * 0.4, Config.playHeight - 12, 26);
 
   for (const rock of game.reef.rocks) {
     const kind = rock.number % 3 + 1, x = rock.left + behind - 6;
-    place(images[`rock-lower-${kind}`], x, rock.gapBottom - 714, 70, 720);
-    place(images[`rock-upper-${kind}`], x, rock.gapTop - 6, 70, 720);
+    place(reefImage(`rock-lower-${kind}`), x, rock.gapBottom - 714, 70, 720);
+    place(reefImage(`rock-upper-${kind}`), x, rock.gapTop - 6, 70, 720);
   }
-  placeTiles(images.sand, scrolled, Config.floorHeight + 2.5 - 150, 150);
+  placeTiles(reefImage("sand"), scrolled, Config.floorHeight + 2.5 - 150, 150);
 
   const back = particles.filter(item => item.name !== "shard" && item.name !== "spark"), front = particles.filter(item => !back.includes(item));
   const drawParticles = list => { for (const item of list) { const t = item.age / item.life; context.globalAlpha = Math.min(1, (1 - t) * 2); centered(images[item.name], item.x, item.y, item.size * (1 + item.grow * t) * (item.name === "spark" ? Math.sin(Math.PI * Math.min(1, t + 0.25)) : 1), item.turn); } context.globalAlpha = 1; };
@@ -206,8 +214,8 @@ function draw() {
   }
 
   const extra = side + 12;
-  if (side > 0.5) { place(images.wall, -WALL_WIDTH, SKY_BOTTOM, WALL_WIDTH, SKY_HEIGHT, true); place(images.wall, Config.playWidth, SKY_BOTTOM, WALL_WIDTH, SKY_HEIGHT); }
-  if (extra > WALL_WIDTH) { context.fillStyle = "#3d143a"; context.fillRect(-extra, SKY_BOTTOM, extra - WALL_WIDTH, SKY_HEIGHT); context.fillRect(Config.playWidth + WALL_WIDTH, SKY_BOTTOM, extra - WALL_WIDTH, SKY_HEIGHT); }
+  if (side > 0.5) { place(reefImage("wall"), -WALL_WIDTH, SKY_BOTTOM, WALL_WIDTH, SKY_HEIGHT, true); place(reefImage("wall"), Config.playWidth, SKY_BOTTOM, WALL_WIDTH, SKY_HEIGHT); }
+  if (extra > WALL_WIDTH) { context.fillStyle = PlainInks[looks.reef][1]; context.fillRect(-extra, SKY_BOTTOM, extra - WALL_WIDTH, SKY_HEIGHT); context.fillRect(Config.playWidth + WALL_WIDTH, SKY_BOTTOM, extra - WALL_WIDTH, SKY_HEIGHT); }
 
   if (game.phase === "running" || (game.phase === "over" && !game.canRestart)) {
     const pop = calm ? 1 : 1 + 0.32 * Math.exp(-sincePoint * 11);
@@ -255,8 +263,8 @@ const Menus = {
     const rank = rankFor(best), next = nextRank(best);
     return `<img class="title" src="${title.picture}" alt="${title.name}">
       <button class="contest" data-sheet="leaderboard">${contestBanner(true)}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
-      <button class="wide rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b><small>${best ? `Best ${best}${next ? ". " : ""}` : ""}${next ? `Next: ${next.name} at ${next.score}` : ""}</small></span></span></button>
-      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="settings"><span>Settings</span></button></div>`;
+      <div class="row"><button class="rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b>${best ? ` <small>Best ${best}</small>` : ""}${next ? `<br><small>Next: ${next.name} at ${next.score}</small>` : ""}</span></span></button>${gear}</div>
+      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>`;
   },
   playing: () => `<button class="pause" data-action="pause" aria-label="Pause"><span><i></i><i></i></span></button>`,
   paused: () => `<div class="card" style="align-self:flex-end; margin-top:calc(92 * var(--u)); width:calc(180 * var(--u))"><div><h2>Paused</h2></div></div><div class="space"></div><div class="buttons"><button class="wide main" data-action="play"><span>Keep swimming</span></button>
@@ -267,12 +275,12 @@ const Menus = {
       <div class="result${isNewBest ? " new" : ""}">${newRank ? `New rank: ${newRank.name}` : isNewBest ? "New best!" : `Best ${best}`}</div>
       ${next ? `<div class="meter"><i style="width:${Math.min(100, best / next.score * 100)}%"></i></div><div class="next">Next: ${next.name} at ${next.score}</div>` : ""}</div></div>
       <div class="buttons"><button class="wide main" data-action="play"><span>Play again</span></button>
-      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="ranks"><span>Ranks</span></button></div>
-      <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="settings"><span>Settings</span></button></div>${contestNote()}</div>`;
+      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>
+      <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="ranks"><span>Ranks</span></button>${gear}</div>${contestNote()}</div>`;
   },
 };
 const Sheets = {
-  ...ContestSheets,
+  ...ContestSheets, ...LookSheets,
   ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/ui/portrait-${rank.color}.png" alt=""></button>`).join("")}</div>`,
   settings: () => `<h2>Settings</h2><div class="list">Sound and vibration switches are here in the iPhone app.</div>`,
 };
@@ -285,16 +293,21 @@ function showMenu() {
   if (key === shownScreen) return;
   const isNew = !shownScreen.startsWith(`${screen},`);
   shownScreen = key;
-  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet" data-name="${sheet}">${Sheets[sheet]()}<div class="sheet-end">${contest.back ? `<button class="back" data-action="back"><span>Back</span></button>` : ""}<button class="main" data-action="close"><span>Done</span></button></div></div>` : "");
+  // Drawing again must not move the list the player is reading.
+  const list = menus.querySelector(".sheet .list"), place = list && [menus.querySelector(".sheet").dataset.name, list.scrollTop];
+  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet" data-name="${sheet}">${Sheets[sheet]()}<div class="sheet-end">${contest.back ? `<button class="back" data-action="back"><span>Back</span></button>` : ""}<button class="main" data-action="close"><span>Done</span></button></div>${sheet === "leaderboard" ? bannerAd() : ""}</div>` : "");
+  if (place && place[0] === sheet) menus.querySelector(".sheet .list").scrollTop = place[1];
+  // The banner sits on the sea floor, under the menu. Full-screen ads cover everything.
+  front.innerHTML = (screen === "home" && !sheet ? bannerAd() : "") + adScreen();
   tickContest();
 }
-menus.addEventListener("click", event => {
+for (const area of [menus, front]) area.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button) return;
   const { sheet: opened, action, wear: worn } = button.dataset;
   if (opened) sheet = opened;
   if (worn) wear(worn);
-  if (action) ({ pause, play: input, home: goHome, close: () => { sheet = null; }, ...ContestActions })[action](button);
+  if (action) ({ pause, play: input, home: goHome, close: () => { sheet = null; }, ...ContestActions, ...LookActions })[action](button);
 });
 
 canvas.addEventListener("pointerdown", event => { event.preventDefault(); device.blur(); input(); });
@@ -307,4 +320,5 @@ window.addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 window.addEventListener("resize", resize);
 device.addEventListener("change", () => { pause(); resize(); device.blur(); });
+adKind.addEventListener("change", resize);
 Promise.all([loadImages(), gameName(), contestReady, document.fonts.load('40px "Potta One"')]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });

@@ -15,20 +15,27 @@ struct SkinsView: View {
 
     var body: some View {
         MenuSheet(title: Self.title) {
-            ScrollView {
-                VStack(spacing: 12) {
-                    mirror
-                    status
-                        .frame(minHeight: 128, alignment: .top)
-                    heading("Jelly colors")
-                    grid(columns: 3) { ForEach(JellyColor.allCases, id: \.self) { tile(.jelly($0)) } }
-                    heading("Reef styles")
-                    grid(columns: 2) { ForEach(ReefStyle.allCases, id: \.self) { tile(.reef($0)) } }
+            VStack(spacing: 10) {
+                // These stay in view while the choices scroll.
+                mirror
+                    .frame(maxHeight: 140)
+                status
+                    .frame(minHeight: 124, alignment: .top)
+                    .padding(.horizontal)
+                    // Larger text would leave no room for the choices.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                ScrollView {
+                    VStack(spacing: 10) {
+                        heading("Jelly colors")
+                        grid(columns: 3) { ForEach(JellyColor.allCases, id: \.self) { tile(.jelly($0)) } }
+                        heading("Reef styles")
+                            .padding(.top, 6)
+                        grid(columns: 2) { ForEach(ReefStyle.allCases, id: \.self) { tile(.reef($0)) } }
+                    }
+                    .padding([.horizontal, .bottom])
                 }
-                .padding([.horizontal, .bottom])
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: 560)
         }
     }
 
@@ -95,7 +102,7 @@ struct SkinsView: View {
             return "Watch an ad to wear it for 24 hours, or reach a score of \(score) to keep it."
         case .reef?:
             guard model.ads.canEarnReward else { return "No ad is ready. Try again later." }
-            return "Watch an ad to unlock it. You can keep it."
+            return "Watch an ad to unlock it for good."
         case nil:
             if let end = model.trialEnd {
                 return "This color is yours until \(end.formatted(date: .abbreviated, time: .shortened))."

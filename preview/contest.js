@@ -123,7 +123,7 @@ const ContestActions = {
   openClaim: () => { contest.back = ["leaderboard"]; contest.problem = ""; sheet = "claim"; },
   openRules: () => { contest.back = [...(contest.back ?? []), sheet]; sheet = "rules"; },
   back: () => { sheet = contest.back.pop(); if (!contest.back.length) contest.back = null; },
-  close: () => { sheet = null; contest.back = null; contest.problem = ""; },
+  close: () => { sheet = null; contest.back = null; contest.problem = ""; looks.wanted = null; },
   anotherName: () => { readToggles(); contest.name = randomName(); redraw(); },
   enter: () => { readToggles(); if (check(contest.agrees.isAllowed && contest.agrees.agrees, "Turn on both switches to enter.")) contest.me = { nickname: contest.name, prize: null }; },
   rename: () => { contest.me.nickname = contest.name; redraw(); },

@@ -14,6 +14,7 @@
       <option value="440x956" selected>Large iPhone</option>
       <option value="1032x1376">iPad portrait</option>
       <option value="1376x1032">iPad landscape</option>
+      <option value="1133x744">Small iPad landscape</option>
     </select>
   </label>
   <label>Contest
@@ -24,12 +25,20 @@
       <option value="offline">No server yet</option>
     </select>
   </label>
+  <label>Ads
+    <select id="ads">
+      <option value="test" selected>Test ads</option>
+      <option value="none">No ad ready</option>
+      <option value="off">Turned off</option>
+    </select>
+  </label>
   <p>Click, tap or press space to swim. The players in the contest are made up.</p>
 </header>
 <div id="stage">
   <div id="screen">
     <canvas id="game" aria-label="Game preview"></canvas>
     <div id="menus"></div>
+    <div id="front"></div>
   </div>
 </div>
 <!-- These run in order once the page is ready. The rules are shared with the contest server. -->
@@ -40,6 +49,7 @@
 </script>
 <script defer src="title.js"></script>
 <script defer src="contest.js"></script>
+<script defer src="looks.js"></script>
 <script defer src="game.js"></script>
 </body>
 </html>
