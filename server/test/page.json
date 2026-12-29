@@ -1,0 +1,17 @@
+{
+  "now": 1799863200000,
+  "launchesAt": 1799042400000,
+  "prize": "$10",
+  "sponsor": "Example Co LLC",
+  "contact": "contest@example.com",
+  "rulesVersion": "1",
+  "isPractice": false,
+  "week": { "id": "2027-01-11", "startsAt": 1799647200000, "endsAt": 1800252000000, "seed": "00000000000000ff" },
+  "rows": [
+    { "rank": 1, "nickname": "Ben 1", "score": 8, "isMe": false }
+  ],
+  "me": { "nickname": "Ana 1", "email": "verified", "isBanned": false, "score": 5, "rank": 2, "lastRun": 3 },
+  "winners": [
+    { "week": "2027-01-04", "top": [{ "rank": 1, "nickname": "Ana 1", "score": 12, "isMe": true }] }
+  ]
+}

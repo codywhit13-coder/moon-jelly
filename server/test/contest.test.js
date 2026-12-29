@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { RULES_VERSION } from "../src/contest.js";
 import { ADMIN_KEY, makeRun, startContest } from "./helpers.js";
@@ -233,4 +234,28 @@ test("problems never reveal private details", async context => {
   assert.ok(!JSON.stringify(console.error.mock.calls.map(item => item.arguments)).includes(token));
   refused(await call("GET", "/v1/nothing"), 404, "not_found");
   refused(await call("DELETE", "/v1/contest"), 404, "not_found");
+});
+
+// The app reads page.json in its own tests, so both sides agree on every name and type.
+test("the page has exactly what the app expects", async () => {
+  const { clock, emails, call, join, page, play } = startContest(CONTEST, { sponsor: "Example Co LLC", contact: "contest@example.com" });
+  const [ana, ben] = [await join("Ana 1"), await join("Ben 1")];
+  await play(ana, 12);
+  clock.now += 7 * 86_400_000;
+  await play(ben, 8);
+  await play(ana, 5, 3);
+  await call("POST", "/v1/me/email", { token: ana, body: { email: "ana@example.com" } });
+  await call("POST", "/v1/me/email/code", { token: ana, body: { code: emails[0].code } });
+  const { status, ...real } = await page(ana), example = JSON.parse(readFileSync(new URL("page.json", import.meta.url), "utf8"));
+  const shape = value => Array.isArray(value) ? value.slice(0, 1).map(shape)
+    : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, shape(value[key])])) : typeof value;
+  assert.equal(status, 200);
+  assert.deepEqual(shape(real), shape(example));
+  assert.equal(real.me.lastRun, 3);
+  assert.equal((await page(ben)).me.lastRun, 1);
+});
+
+test("the app shows the same version of the rules that the server asks for", () => {
+  const rules = JSON.parse(readFileSync(new URL("../../assets/OfficialRules.json", import.meta.url), "utf8"));
+  assert.equal(rules.version, RULES_VERSION);
 });

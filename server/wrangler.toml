@@ -2,7 +2,8 @@
 # These are kept with Cloudflare instead:
 #   CONTEST_SECRET  at least 32 random characters. Never change it once the contest has begun.
 #   ADMIN_KEY       at least 32 random characters, to see the winners and their addresses.
-#   SPONSOR         the business that runs the contest.
+#   SPONSOR         the business that runs the contest. The official rules show it.
+#   CONTACT         where players can write, such as: contest@example.com. The official rules show it.
 #   RESEND_KEY      a Resend key that may only send emails.
 #   MAIL_FROM       the sender, such as: Contest <contest@example.com>
 name = "jellivator-contest"

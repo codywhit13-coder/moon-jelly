@@ -9,7 +9,7 @@ export default {
   async fetch(request, env) {
     handle ??= createContest({
       db: cloudflareDatabase(env.DB), secret: env.CONTEST_SECRET, adminKey: env.ADMIN_KEY,
-      launchDate: env.LAUNCH_DATE, prize: env.PRIZE, sponsor: env.SPONSOR,
+      launchDate: env.LAUNCH_DATE, prize: env.PRIZE, sponsor: env.SPONSOR, contact: env.CONTACT,
       sendCode: resendEmail({ apiKey: env.RESEND_KEY, from: env.MAIL_FROM, gameName: env.GAME_NAME }),
     });
     return handle(request);

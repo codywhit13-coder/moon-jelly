@@ -26,7 +26,7 @@ const answer = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 // `db` has one, all and run. `sendCode({ to, code })` sends an email, and is missing until that is set up.
-export function createContest({ db, secret, adminKey, launchDate, prize, sponsor, sendCode, now = Date.now }) {
+export function createContest({ db, secret, adminKey, launchDate, prize, sponsor = null, contact = null, sendCode, now = Date.now }) {
   const launchesAt = launchTime(launchDate);
   let secrets;
   const loadSecrets = async () => (secrets ??= await makeSecrets(secret));
@@ -75,6 +75,9 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     return { score: mine.score, rank: ahead + 1 };
   }
 
+  const lastRun = async (week, player) =>
+    (await db.one("SELECT number FROM run_numbers WHERE week = ? AND player = ?", week.id, player.id))?.number ?? 0;
+
   const publicRow = (row, index, me) => ({ rank: index + 1, nickname: row.nickname, score: row.score, isMe: row.player === me?.id });
   const emailState = player => player.email ? (player.email_is_verified ? "verified" : "unverified") : "none";
 
@@ -86,16 +89,16 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
       if (rows.length) winners.push({ week: past.id, top: rows.map((row, index) => publicRow(row, index, me)) });
     }
     return answer({
-      now: time, launchesAt, prize, rulesVersion: RULES_VERSION, isPractice: !isContest(week),
+      now: time, launchesAt, prize, sponsor, contact, rulesVersion: RULES_VERSION, isPractice: !isContest(week),
       week: { ...week, seed: await (await loadSecrets()).weekSeed(week.id) },
       rows: (await top(week, PAGE_LENGTH)).map((row, index) => publicRow(row, index, me)),
-      me: me && { nickname: me.nickname, email: emailState(me), isBanned: Boolean(me.is_banned), ...await standing(week, me) },
+      me: me && { nickname: me.nickname, email: emailState(me), isBanned: Boolean(me.is_banned), ...await standing(week, me), lastRun: await lastRun(week, me) },
       winners,
     });
   }
 
   async function join(request) {
-    const body = await readBody(request), name = checkNickname(body.nickname, sponsor);
+    const body = await readBody(request), name = checkNickname(body.nickname, sponsor ?? undefined);
     need(body.isEligible === true && body.acceptsRules === RULES_VERSION, 400, "must_accept_rules");
     need(name, 400, "nickname_not_allowed");
     const token = randomToken();
@@ -107,7 +110,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
   }
 
   async function rename(request) {
-    const player = await requirePlayer(request), name = checkNickname((await readBody(request)).nickname, sponsor);
+    const player = await requirePlayer(request), name = checkNickname((await readBody(request)).nickname, sponsor ?? undefined);
     need(name, 400, "nickname_not_allowed");
     const { changes } = await db.run(
       "UPDATE players SET nickname = ?, nickname_key = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM players WHERE nickname_key = ? AND id <> ?)",
