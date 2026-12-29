@@ -28,7 +28,14 @@ final class GameViewController: UIViewController {
             (viewIfLoaded as? SKView)?.preferredFramesPerSecond = framesPerSecond
         }
     }
-    private var framesPerSecond: Int { isCovered ? 30 : 120 }
+    private var framesPerSecond: Int {
+        #if targetEnvironment(simulator)
+            // The Macs that test the game have no real graphics chip, and stall when there is too much to draw.
+            return 30
+        #else
+            return isCovered ? 30 : 120
+        #endif
+    }
 
     init(model: GameModel) {
         scene = GameScene(model: model)

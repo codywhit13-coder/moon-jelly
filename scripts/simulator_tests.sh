@@ -38,15 +38,9 @@ save_screenshots() {
   xcrun xcresulttool export attachments --path "$output/$1.xcresult" --output-path "$folder"
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$folder/manifest.json" |
     while IFS=$'\t' read -r file name; do
-      # A failed test also saves text files and a recording of the screen.
+      # A failed test also saves text files.
       case "$file" in
         *.png) ;;
-        *.mp4)
-          # The full recording is hundreds of megabytes.
-          avconvert --preset PresetLowQuality --source "$folder/$file" --output "$folder/recording.mov" >/dev/null || true
-          rm "$folder/$file"
-          continue
-          ;;
         *.txt) continue ;;
         *)
           rm "$folder/$file"
@@ -101,6 +95,9 @@ xcodebuild build-for-testing \
   -project MoonJelly.xcodeproj -scheme MoonJelly \
   -destination "generic/platform=iOS Simulator" \
   -derivedDataPath "$output/derived"
+
+# The scheme turns off Xcode's own recording of the screen, which slows the test Macs down.
+grep -hA1 -E "AttachmentLifetime|ScreenCapture" "$output"/derived/Build/Products/*.xctestrun || true
 
 test_on "$device" "$simulator"
 exit "$failed"
