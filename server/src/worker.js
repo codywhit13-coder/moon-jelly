@@ -11,6 +11,7 @@ export default {
       db: cloudflareDatabase(env.DB), secret: env.CONTEST_SECRET, adminKey: env.ADMIN_KEY,
       launchDate: env.LAUNCH_DATE, prize: env.PRIZE, sponsor: env.SPONSOR, contact: env.CONTACT,
       sendCode: resendEmail({ apiKey: env.RESEND_KEY, from: env.MAIL_FROM, gameName: env.GAME_NAME }),
+      allow: async (limit, key) => (await env[limit].limit({ key })).success,
     });
     return handle(request);
   },

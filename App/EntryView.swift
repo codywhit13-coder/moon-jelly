@@ -14,7 +14,7 @@ struct EntryView: View {
     var body: some View {
         ContestForm(title: contest.me == nil ? "Enter for free" : "My entry", contest: contest, state: form) {
             if contest.me == nil {
-                Text("The best score each week wins \(contest.prize). Everyone swims the same reefs, and it's free.")
+                Text("The best score each week wins \(contest.prize). It's free, and you need the internet while you play.")
             }
             namePicker
             if let me = contest.me {
@@ -62,6 +62,8 @@ struct EntryView: View {
     private func use(_ wanted: String, _ send: @MainActor (String) async throws -> Void) async throws {
         do {
             try await send(wanted)
+            // It can differ if an earlier try had already gone through.
+            name = contest.me?.nickname ?? wanted
         } catch ContestProblem.refused("nickname_taken") {
             name = ContestNames.random()
             throw ContestProblem.refused("nickname_taken")
@@ -82,9 +84,9 @@ struct EntryView: View {
                 }
             } message: {
                 Text(
-                    contest.me?.prize == nil
-                        ? "This deletes your name and your contest scores. It can't be undone."
-                        : "This deletes your name, your contest scores and the prize you won. It can't be undone.")
+                    contest.me?.prize.map { $0.state != .claimed } ?? false
+                        ? "This deletes your name, your contest scores and the prize you won. It can't be undone."
+                        : "This deletes your name and your contest scores. It can't be undone.")
             }
     }
 }

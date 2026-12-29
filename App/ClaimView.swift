@@ -8,6 +8,8 @@ struct ClaimView: View {
     @State private var email = ""
     @State private var code = ""
     @State private var isAdult = false
+    /// Nil follows what the server says. The adult can also go back to use another address.
+    @State private var isWaitingForCode: Bool?
 
     var body: some View {
         ContestForm(title: "Claim \(contest.prize)", contest: contest, state: form) {
@@ -17,7 +19,7 @@ struct ClaimView: View {
                 Text("We'll email the adult who claimed it a short form to sign, and then pay them.")
             case .some(let state):
                 Text("Ask your parent or guardian to do this part. If you're 18 or older, you can do it yourself.")
-                if state == .codeSent { codeStep } else { emailStep }
+                if isWaitingForCode ?? (state == .codeSent) { codeStep } else { emailStep }
             case nil:
                 Text("There's no prize to claim.")
             }
@@ -34,6 +36,8 @@ struct ClaimView: View {
         Toggle("I'm 18 or older, and I'm the player or their parent or guardian", isOn: $isAdult)
         FormButton(title: "Send me a code", isReady: isAdult && email.contains("@"), state: form) {
             try await contest.startClaim(email: email)
+            code = ""
+            isWaitingForCode = true
         }
         if let day = contest.me?.prize?.lastDay { Hint("Claim it by \(day). After that, it goes to the next player.") }
     }
@@ -44,10 +48,19 @@ struct ClaimView: View {
             .keyboardType(.numberPad)
             .textContentType(.oneTimeCode)
         FormButton(title: "Claim the prize", isReady: code.count == 6, state: form) {
-            try await contest.finishClaim(code: code)
+            do {
+                try await contest.finishClaim(code: code)
+            } catch ContestProblem.refused(let reason) {
+                // After too many wrong codes, the server wants an address again.
+                isWaitingForCode = nil
+                throw ContestProblem.refused(reason)
+            }
             email = ""
             code = ""
         }
+        Button("Get a new code or change the address") { isWaitingForCode = false }
+            .underline()
+            .frame(minHeight: 44)
     }
 
     private func field(_ title: String, text: Binding<String>, hint: String) -> some View {

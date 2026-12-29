@@ -18,7 +18,15 @@ final class Contest {
     private let notebook = ContestNotebook()
     /// Used until the server has answered once.
     private let plannedSchedule = ContestSchedule(day: Setting.launch)
-    @ObservationIgnored private var start: ContestNotebook.Start?
+    /// Why the last run did not count, if it was meant for the contest.
+    private(set) var lastRunNote: String?
+    /// True when the player has entered, but the next run cannot count because the server is out of reach.
+    private(set) var isNextRunMissing = false
+    /// The reef for the next run. It is asked for early, so the game never waits for it.
+    @ObservationIgnored private var nextRun: OpenRun?
+    @ObservationIgnored private var currentRun: OpenRun?
+    @ObservationIgnored private var lastRun: ContestRun?
+    @ObservationIgnored private var isPreparing = false
     @ObservationIgnored private var refreshing: Task<Void, Never>?
     @ObservationIgnored private var needsRefresh = false
 
@@ -70,17 +78,53 @@ final class Contest {
 
     // MARK: Runs
 
-    /// Returns the seed of the contest's next reef, or nil if this run is not part of the contest.
+    /// Returns the seed of the contest's next reef, or nil if this run cannot count for the contest.
     func startRun() -> UInt64? {
-        start = token == nil ? nil : notebook.startRun(at: .now)
-        return start?.seed
+        guard isPlaying else {
+            currentRun = nil
+            return nil
+        }
+        currentRun = nextRun.flatMap { notebook.canStart($0, at: .now) ? $0 : nil }
+        nextRun = nil
+        Task { await prepareRun() }
+        return currentRun?.reef
     }
 
     func finishRun(_ game: GameState) {
-        guard let start, start.seed == game.seed else { return }
-        self.start = nil
-        notebook.add(ContestRun(week: start.week, number: start.number, game: game))
+        lastRunNote = nil
+        guard isPlaying else { return }
+        guard let currentRun, currentRun.reef == game.seed else {
+            lastRunNote = "No internet, so this run didn't count for the contest"
+            return
+        }
+        self.currentRun = nil
+        let run = ContestRun(week: currentRun.week, game: game)
+        lastRun = run
+        notebook.add(run)
         if notebook.waiting != nil { Task { await refresh() } }
+    }
+
+    private var isPlaying: Bool { token != nil && me?.isBanned != true }
+
+    /// Runs while the game is open. It keeps a fresh reef ready, sends what is still waiting and notices a new week.
+    func keepReady() async {
+        while !Task.isCancelled {
+            await prepareRun()
+            if server != nil, notebook.waiting != nil || notebook.isPageOld(at: .now) { await refresh() }
+            try? await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    private func prepareRun() async {
+        guard let server, let token, isPlaying, !isPreparing else { return }
+        if let nextRun, notebook.canStart(nextRun, at: .now, sparing: 120) { return }
+        isPreparing = true
+        defer { isPreparing = false }
+        let newest = try? await server.startRun(token: token)
+        // The player may have left in the meantime.
+        guard token == self.token else { return }
+        if let newest { nextRun = newest }
+        isNextRunMissing = newest == nil && nextRun.map { !notebook.canStart($0, at: .now) } ?? true
     }
 
     /// Sends the waiting run and loads the newest scores.
@@ -102,25 +146,38 @@ final class Contest {
     private func refreshOnce() async {
         guard let server else { return }
         let token = token
+        let isSent = await sendWaitingRun(to: server)
         do {
-            if let token, let run = notebook.waiting {
-                do {
-                    try await server.submit(run, token: token)
-                } catch ContestProblem.refused {
-                    // For example, its week is over. Sending it again would not help.
-                }
-                notebook.remove(run)
-            }
+            // Loads even if the run did not get through, so a run that cannot be sent never hides the scores.
             let newest = try await server.page(token: token)
             // The player may have entered or left in the meantime.
             guard token == self.token else { return needsRefresh = true }
             if token != nil, newest.me == nil { forgetPlayer() }
             notebook.save(newest, receivedAt: .now)
             page = newest
-            problem = nil
+            problem = isSent ? nil : .unsent
         } catch {
             problem = .offline
         }
+    }
+
+    /// Returns false if the run has to be sent again later.
+    private func sendWaitingRun(to server: ContestServer) async -> Bool {
+        guard let token, let run = notebook.waiting else { return true }
+        do {
+            try await server.submit(run, token: token)
+        } catch ContestProblem.refused("too_busy") {
+            return false
+        } catch ContestProblem.refused(let reason) {
+            // Sending it again would not help. It was paused for too long, for example, or its week is over.
+            if run == lastRun, ["too_late", "week_is_over"].contains(reason) {
+                lastRunNote = "This run arrived too late to count for the contest"
+            }
+        } catch {
+            return false
+        }
+        notebook.remove(run)
+        return true
     }
 
     // MARK: Player
@@ -130,6 +187,8 @@ final class Contest {
             if SampleContest.isOn { return page = SampleContest.page(nickname: nickname) }
         #endif
         guard let server else { throw ContestProblem.offline }
+        // An earlier try got through, but its answer did not. Entering again would make a second entry.
+        if token != nil { return try await loadEntry() }
         let token = try await server.enter(nickname: nickname, rulesVersion: OfficialRules.shared.version)
         guard Keychain.save(token, as: Self.tokenName) else {
             // Without its key the entry would be lost, and the nickname with it.
@@ -137,7 +196,13 @@ final class Contest {
             throw ContestProblem.refused("not_saved")
         }
         self.token = token
+        try await loadEntry()
+    }
+
+    private func loadEntry() async throws {
         await refresh()
+        guard me != nil else { throw ContestProblem.offline }
+        await prepareRun()
     }
 
     func rename(_ nickname: String) async throws {
@@ -163,11 +228,17 @@ final class Contest {
             if SampleContest.isOn { return page = SampleContest.page(nickname: me?.nickname, prize: "claimed") }
         #endif
         guard let server, let token else { throw ContestProblem.offline }
-        try await server.finishClaim(code: code, token: token)
+        do {
+            try await server.finishClaim(code: code, token: token)
+        } catch {
+            // The code may have run out, and the page then says so.
+            await refresh()
+            throw error
+        }
         await refresh()
     }
 
-    /// Deletes the player's name, scores and prize from the server and this device.
+    /// Deletes the player's name and scores from the server and this device. A claimed prize stays claimed.
     func leave() async throws {
         #if DEBUG
             if SampleContest.isOn { return page = SampleContest.page(nickname: nil) }
@@ -182,7 +253,11 @@ final class Contest {
     private func forgetPlayer() {
         Keychain.save(nil, as: Self.tokenName)
         token = nil
-        start = nil
+        nextRun = nil
+        currentRun = nil
+        isNextRunMissing = false
+        lastRun = nil
+        lastRunNote = nil
         notebook.erase()
     }
 }
@@ -207,13 +282,13 @@ final class Contest {
             let won = kind == "won"
                 ? #"{ "week": "2027-01-04", "state": "\#(prize)", "claimBy": 1801072800000 }"# : "null"
             let me = nickname.map {
-                #"{ "nickname": "\#($0)", "isBanned": false, "score": 12, "rank": 41, "lastRun": 7, "prize": \#(won) }"#
+                #"{ "nickname": "\#($0)", "isBanned": false, "score": 12, "rank": 41, "prize": \#(won) }"#
             }
             let winners = isPractice ? "[]" : #"[{ "week": "2027-01-04", "top": [\#(top)] }]"#
             let text = """
                 { "now": \(now.timeIntervalSince1970 * 1000), "launchesAt": \(launch.timeIntervalSince1970 * 1000),
                   "prize": "$10", "sponsor": null, "contact": null, "isPractice": \(isPractice),
-                  "week": { "id": "2027-01-11", "startsAt": 0, "endsAt": 0, "seed": "0" },
+                  "week": { "id": "2027-01-11", "startsAt": 0, "endsAt": 0 },
                   "rows": [\(rows)], "me": \(me ?? "null"),
                   "winners": \(winners) }
                 """

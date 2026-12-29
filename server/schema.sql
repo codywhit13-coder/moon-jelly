@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS players (
 CREATE TABLE IF NOT EXISTS prizes (
   week TEXT NOT NULL,
   player TEXT NOT NULL,
+  -- Stays readable after the player has left.
+  nickname TEXT NOT NULL,
   offered_at INTEGER NOT NULL,
   claimed_at INTEGER,
   paid_at INTEGER,
@@ -21,6 +23,8 @@ CREATE TABLE IF NOT EXISTS prizes (
   PRIMARY KEY (week, player)
 );
 CREATE INDEX IF NOT EXISTS prizes_by_player ON prizes (player);
+-- Whatever happens, a week's prize can only be claimed once.
+CREATE UNIQUE INDEX IF NOT EXISTS one_claim_a_week ON prizes (week) WHERE claimed_at IS NOT NULL;
 
 -- The newest code sent for each player's prize, with the encrypted address it went to.
 CREATE TABLE IF NOT EXISTS email_codes (
@@ -50,10 +54,11 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS standings ON entries (week, score DESC, received_at);
 
--- The highest run number used by each player in a week, so no reef can be tried twice.
-CREATE TABLE IF NOT EXISTS run_numbers (
-  week TEXT NOT NULL,
+-- Reefs that were given to a player and not played to the end yet.
+CREATE TABLE IF NOT EXISTS open_runs (
+  seed TEXT PRIMARY KEY,
   player TEXT NOT NULL,
-  number INTEGER NOT NULL,
-  PRIMARY KEY (week, player)
+  week TEXT NOT NULL,
+  given_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS open_runs_by_player ON open_runs (player);

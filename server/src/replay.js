@@ -1,8 +1,7 @@
-import { Config, Game, runSeed } from "./rules.js";
+import { Config, Game } from "./rules.js";
 
 // An hour is far longer than anyone has played, and keeps the work for one request small.
 export const MAX_STEPS = 60 * 60 * 120;
-export const MAX_RUN_NUMBER = 20_000;
 // Faster than two thumbs can tap.
 const MAX_TAPS_A_SECOND = 25;
 
@@ -10,7 +9,7 @@ const isWhole = (value, low, high) => Number.isInteger(value) && value >= low &&
 
 // Says what is wrong with a recording, or returns null if it could be real.
 export function problemWith(run) {
-  if (!isWhole(run?.number, 1, MAX_RUN_NUMBER)) return "number";
+  if (typeof run?.seed !== "string" || !/^[0-9a-f]{16}$/.test(run.seed)) return "seed";
   if (!isWhole(run.steps, 1, MAX_STEPS)) return "steps";
   if (!isWhole(run.score, 1, MAX_STEPS) || !isWhole(run.gaps, 1, MAX_STEPS)) return "score";
   const { taps } = run;
@@ -23,8 +22,8 @@ export function problemWith(run) {
 }
 
 // Plays a recording from the start. Returns null if it could not have gone on for as long as it says.
-export function replay(run, weekSeed) {
-  const game = new Game(runSeed(weekSeed, run.number));
+export function replay(run) {
+  const game = new Game(BigInt(`0x${run.seed}`));
   let next = 0, closePasses = 0;
   for (let step = 0; step < run.steps; step++) {
     if (run.taps[next] === step) { game.pulse(); next++; }
@@ -42,6 +41,5 @@ export function review(run) {
   return {
     seconds: Math.round(seconds), taps: run.taps.length, tapsPerSecond: Number((run.taps.length / seconds).toFixed(2)),
     mostRepeatedWait: run.taps.length > 1 ? Number((Math.max(...counts.values()) / (run.taps.length - 1)).toFixed(2)) : 0,
-    runNumber: run.number,
   };
 }

@@ -268,7 +268,7 @@ const Menus = {
       ${next ? `<div class="meter"><i style="width:${Math.min(100, best / next.score * 100)}%"></i></div><div class="next">Next: ${next.name} at ${next.score}</div>` : ""}</div></div>
       <div class="buttons"><button class="wide main" data-action="play"><span>Play again</span></button>
       <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="ranks"><span>Ranks</span></button></div>
-      <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="settings"><span>Settings</span></button></div></div>`;
+      <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="settings"><span>Settings</span></button></div>${contestNote()}</div>`;
   },
 };
 const Sheets = {

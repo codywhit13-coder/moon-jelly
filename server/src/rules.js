@@ -25,9 +25,6 @@ export class SeededRandom {
   unit() { return Number(this.next() >> 11n) * 2 ** -53; }
 }
 
-// Everyone's first run of a week has the same reef, everyone's second run has the same one, and so on.
-export const runSeed = (weekSeed, number) => new SeededRandom(weekSeed ^ BigInt(number)).next();
-
 const clamp01 = value => Math.min(Math.max(value, 0), 1);
 export const Difficulty = {
   speed: gaps => Config.startSpeed + (Config.endSpeed - Config.startSpeed) * clamp01(gaps / Config.rampGaps),

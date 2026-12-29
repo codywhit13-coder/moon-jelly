@@ -76,7 +76,7 @@ final class GameScene: SKScene {
             isRunPaused = false
             clock.reset()
         }
-        // Players in the contest all get the same reefs. Everyone else gets a new one each time.
+        // Players in the contest get a reef from its server. Everyone else gets a random one.
         let newSeed = game.isWaitingToStart ? model.contest.startRun() ?? .random(in: .min ... .max) : nil
         guard game.pulse(newSeed: newSeed) else { return }
         timeSincePulse = 0

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createContest, RULES_VERSION } from "../src/contest.js";
 import { nodeDatabase } from "../src/database.js";
-import { Game, runSeed } from "../src/rules.js";
+import { Game } from "../src/rules.js";
 
 export const ADMIN_KEY = "test-admin-key-test-admin-key-test";
 const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
@@ -24,24 +24,34 @@ export function startContest(time, options = {}) {
   }
   const join = async nickname => (await call("POST", "/v1/join", { body: { nickname, isEligible: true, acceptsRules: RULES_VERSION } })).token;
   const page = token => call("GET", "/v1/contest", { token });
-  // Plays a real run of at least `points`, waits as long as it took and sends it.
-  async function play(token, points, number = 1) {
-    const { week } = await page(), run = makeRun(week, number, points);
-    clock.now += Math.ceil(run.steps * 1000 / 120);
-    return { run, ...await call("POST", "/v1/runs", { token, body: run }) };
+  const start = token => call("POST", "/v1/runs/start", { token });
+  const send = (token, body) => call("POST", "/v1/runs", { token, body });
+  // Asks for reefs until the test player gets exactly that many points in one, without waiting or sending it.
+  async function plan(token, points) {
+    for (let i = 0; i < 200; i++) {
+      const open = await start(token), run = makeRun(open, points);
+      if (run) return run;
+    }
+    throw new Error(`The test player never got ${points} points`);
   }
-  return { sqlite, clock, emails, call, join, page, play };
+  // Plays a real run, waits as long as it took and sends it.
+  async function play(token, points) {
+    const run = await plan(token, points);
+    clock.now += Math.ceil(run.steps * 1000 / 120);
+    return { run, ...await send(token, run) };
+  }
+  return { handle, sqlite, clock, emails, call, join, page, start, send, plan, play };
 }
 
-// A simple player that taps whenever the jelly gets low.
-export function makeRun(week, number, points) {
-  const game = new Game(runSeed(BigInt(`0x${week.seed}`), number));
+// A simple player that taps whenever the jelly gets low. Returns null if it crashes early or misses the exact score.
+export function makeRun({ week, seed }, points) {
+  const game = new Game(BigInt(`0x${seed}`));
   let sinceTap = 99;
   while (game.score < points) {
     const isLow = game.jelly.y + game.jelly.velocity * 0.04 < game.reef.nextRock.gapBottom + 27;
     if (game.phase === "ready" || (isLow && sinceTap > 12)) { game.pulse(); sinceTap = 0; }
     sinceTap++;
-    if (game.step() === "crash") throw new Error(`The test player crashed at ${game.score}`);
+    if (game.step() === "crash") return null;
   }
-  return { week: week.id, number, taps: game.taps, steps: game.stepsPlayed, score: game.score, gaps: game.reef.gapsPassed };
+  return game.score === points ? { week, seed, taps: game.taps, steps: game.stepsPlayed, score: game.score, gaps: game.reef.gapsPassed } : null;
 }

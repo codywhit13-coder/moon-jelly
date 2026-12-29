@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { RULES_VERSION } from "../src/contest.js";
-import { ADMIN_KEY, makeRun, startContest } from "./helpers.js";
+import { replay } from "../src/replay.js";
+import { ADMIN_KEY, startContest } from "./helpers.js";
 
 const PRACTICE = "2026-12-30T18:00:00Z", CONTEST = "2027-01-05T18:00:00Z";
-const DAY = 86_400_000;
+const MINUTE = 60_000, DAY = 86_400_000;
 const refused = (response, status, error) => assert.deepEqual([response.status, response.error], [status, error]);
 
 test("practice turns into the contest at midnight, and the scores start again", async () => {
@@ -19,24 +20,22 @@ test("practice turns into the contest at midnight, and the scores start again", 
   clock.now = board.launchesAt - 1;
   assert.equal((await page()).isPractice, true);
   clock.now = board.launchesAt;
-  const seed = board.week.seed;
   board = await page(token);
   assert.equal(board.isPractice, false);
   assert.deepEqual(board.rows, []);
   assert.deepEqual(board.winners, [], "Practice weeks have no winners.");
   assert.deepEqual([board.me.score, board.me.rank], [null, null]);
-  assert.notEqual(board.week.seed, seed, "Each week has its own reefs.");
 });
 
 test("the best run counts, and equal scores rank by who was first", async () => {
   const { join, page, play } = startContest(CONTEST);
   const [ana, ben, cy] = [await join("Coral Comet 2"), await join("Lunar Otter 2"), await join("Sunny Star 2")];
   const first = await play(ana, 8);
-  assert.deepEqual([first.status, first.isBest, first.score, first.rank], [200, true, first.run.score, 1]);
+  assert.deepEqual([first.status, first.isBest, first.score, first.rank], [200, true, 8, 1]);
   assert.equal((await play(ben, 8)).rank, 2);
   assert.equal((await play(cy, 14)).rank, 1);
-  const worse = await play(ana, 3, 2);
-  assert.deepEqual([worse.isBest, worse.score, worse.rank], [false, first.run.score, 2]);
+  const worse = await play(ana, 3);
+  assert.deepEqual([worse.isBest, worse.score, worse.rank], [false, 8, 2]);
 
   const board = await page(ben);
   assert.deepEqual(board.rows.map(row => [row.rank, row.nickname, row.isMe]), [[1, "Sunny Star 2", false], [2, "Coral Comet 2", false], [3, "Lunar Otter 2", true]]);
@@ -56,40 +55,125 @@ test("the first three of each finished week are kept", async () => {
 });
 
 test("cheating attempts are refused", async () => {
-  const { sqlite, clock, call, join, page } = startContest(CONTEST), token = await join("Quick Squid 5");
-  const send = (body, as = token) => call("POST", "/v1/runs", { token: as, body });
-  const { week } = await page(), run = makeRun(week, 1, 12);
-  refused(await send(run), 422, "too_fast");
-  clock.now += 3_600_000;
+  const { sqlite, clock, call, send, start, plan, join, page } = startContest(CONTEST), token = await join("Quick Squid 5"), other = await join("Lucky Orca 5");
+  const run = await plan(token, 12);
+  refused(await send(token, run), 422, "too_fast");
+  clock.now += 10 * MINUTE;
 
-  refused(await send({ ...run, score: run.score + 1 }), 422, "replay_differs");
-  refused(await send({ ...run, score: 9999, gaps: 9999 }), 422, "replay_differs");
-  refused(await send({ ...run, gaps: run.gaps - 1 }), 422, "replay_differs");
-  refused(await send({ ...run, taps: [0], score: 1, gaps: 1 }), 422, "replay_differs");
-  refused(await send({ ...run, number: 2 }), 422, "replay_differs");
-  refused(await send({ ...run, steps: 120 * 60 * 59 }), 422, "replay_differs");
-  refused(await send({ ...run, taps: run.taps.map(String) }), 422, "bad_taps");
-  refused(await send({ ...run, week: "2026-12-28" }), 409, "week_is_over");
-  refused(await send(run, "0".repeat(64)), 401, "not_joined");
-  refused(await send(run, "' OR 1=1 --"), 401, "not_joined");
-  refused(await send("nonsense"), 400, "bad_request");
-  refused(await send("[]"), 400, "bad_request");
-  refused(await send(" ".repeat(200_001)), 413, "too_long");
+  refused(await send(token, { ...run, score: run.score + 1 }), 422, "replay_differs");
+  refused(await send(token, { ...run, score: 9999, gaps: 9999 }), 422, "replay_differs");
+  refused(await send(token, { ...run, gaps: run.gaps - 1 }), 422, "replay_differs");
+  refused(await send(token, { ...run, taps: [0], score: 1, gaps: 1 }), 422, "replay_differs");
+  refused(await send(token, { ...run, steps: 120 * 60 * 9 }), 422, "replay_differs");
+  refused(await send(token, { ...run, taps: run.taps.map(String) }), 422, "bad_taps");
+  refused(await send(token, { ...run, seed: undefined }), 422, "bad_seed");
+  refused(await send(token, { ...run, seed: "00000000000000ff" }), 409, "not_open");
+  const { seed } = await start(token);
+  refused(await send(token, { ...run, seed }), 422, "too_fast");
+  clock.now += 5 * MINUTE;
+  refused(await send(token, { ...run, seed }), 422, "replay_differs");
+  refused(await send(other, run), 409, "not_open");
+  refused(await send("0".repeat(64), run), 401, "not_joined");
+  refused(await send("' OR 1=1 --", run), 401, "not_joined");
+  refused(await send(token, "nonsense"), 400, "bad_request");
+  refused(await send(token, "[]"), 400, "bad_request");
+  refused(await send(token, " ".repeat(200_001)), 413, "too_long");
+  refused(await call("POST", "/v1/runs/start"), 401, "not_joined");
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM entries").get().count, 0);
 
-  assert.equal((await send(run)).status, 200);
-  refused(await send(run), 409, "already_sent");
-  clock.now += 7 * DAY;
-  refused(await send(run), 409, "week_is_over");
+  const both = await Promise.all([send(token, run), send(token, run)]);
+  assert.deepEqual(both.map(answer => answer.status).sort(), [200, 409], "The same run only counts once.");
+  refused(await send(token, run), 409, "not_open");
+  assert.equal((await page(token)).me.score, 12);
 });
 
-test("a run cannot be longer than the time since the player joined", async () => {
-  const { clock, call, join, page } = startContest(CONTEST);
-  const { week } = await page(), run = makeRun(week, 1, 12), token = await join("Dreamy Whale 5");
-  clock.now += run.steps * 1000 / 120 - 10_000;
-  refused(await call("POST", "/v1/runs", { token, body: run }), 422, "too_fast");
-  clock.now += 10_000;
-  assert.equal((await call("POST", "/v1/runs", { token, body: run })).status, 200);
+test("no reef can be known, collected or practiced for long", async () => {
+  const { clock, start, send, plan, join, page } = startContest(CONTEST), token = await join("Quick Squid 5");
+  assert.deepEqual(Object.keys((await page(token)).week).sort(), ["endsAt", "id", "startsAt"], "The page gives nothing away.");
+  const first = await plan(token, 5), seeds = new Set([first.seed]);
+  for (let i = 0; i < 5; i++) seeds.add((await start(token)).seed);
+  assert.equal(seeds.size, 6);
+  clock.now += MINUTE;
+  refused(await send(token, first), 409, "not_open");
+
+  const late = await plan(token, 5), onTime = await plan(token, 6);
+  assert.equal(late.week, "2027-01-04");
+  clock.now += onTime.steps * 1000 / 120 + 20 * MINUTE;
+  assert.equal((await send(token, onTime)).status, 200);
+  refused(await send(token, late), 409, "too_late");
+});
+
+// Sends the start of a request, moves the clock and then sends the rest.
+async function sendSlowly(contest, path, token, body, wait) {
+  let finish;
+  const waiting = new Promise(done => { finish = done; }), text = new TextEncoder();
+  const stream = new ReadableStream({ async start(sender) { sender.enqueue(text.encode(" ")); await waiting; sender.enqueue(text.encode(JSON.stringify(body))); sender.close(); } });
+  const answer = contest.handle(new Request(`https://contest.test${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: stream, duplex: "half" }));
+  await new Promise(done => setTimeout(done, 10));
+  contest.clock.now += wait;
+  finish();
+  const response = await answer;
+  return { status: response.status, ...await response.json() };
+}
+
+test("a run cannot be finished after the week by sending it slowly", async () => {
+  const contest = startContest("2027-01-11T05:59:00Z"), token = await contest.join("Quick Squid 5"), run = await contest.plan(token, 3);
+  contest.clock.now += 50_000;
+  refused(await sendSlowly(contest, "/v1/runs", token, run, 15_000), 409, "week_is_over");
+  assert.deepEqual((await contest.page()).winners, []);
+  assert.equal((await contest.start(token)).week, "2027-01-11");
+});
+
+test("a run is not lost when saving it goes wrong halfway", async context => {
+  context.mock.method(console, "error", () => {});
+  const { sqlite, clock, plan, send, join } = startContest(CONTEST), token = await join("Quick Squid 5"), run = await plan(token, 9);
+  clock.now += MINUTE;
+  for (const table of ["entries", "open_runs"]) {
+    const [when, name] = table === "entries" ? ["INSERT", "first"] : ["DELETE", "second"];
+    sqlite.exec(`CREATE TRIGGER ${name} BEFORE ${when} ON ${table} BEGIN SELECT RAISE(ABORT, 'broken'); END`);
+    refused(await send(token, run), 500, "server_problem");
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM entries").get().count, 0);
+    sqlite.exec(`DROP TRIGGER ${name}`);
+  }
+  assert.deepEqual([(await send(token, run)).score, clock.now > 0], [9, true]);
+});
+
+test("requests are limited by address, joining more strictly, and runs by player", async () => {
+  const asked = [], full = new Set();
+  const { call, join, start, page } = startContest(CONTEST, { allow: async (limit, key) => { asked.push([limit, key]); return !full.has(limit); } });
+  const token = await join("Quick Squid 5");
+  await start(token);
+  assert.deepEqual(asked.map(([limit]) => limit), ["REQUESTS", "JOINS", "REQUESTS", "RUNS"]);
+  full.add("JOINS").add("RUNS");
+  refused(await call("POST", "/v1/join", { body: {} }), 429, "too_busy");
+  refused(await start(token), 429, "too_busy");
+  assert.equal((await page(token)).status, 200);
+  full.add("REQUESTS");
+  refused(await page(token), 429, "too_busy");
+});
+
+test("entries without a score are removed after a month, and nobody else", async () => {
+  const { clock, call, join, play, page } = startContest(CONTEST), [quiet, keen] = [await join("Quiet Shell 5"), await join("Quick Squid 5")];
+  await play(keen, 3);
+  clock.now += 31 * DAY;
+  await call("GET", "/v1/admin/results", { token: ADMIN_KEY });
+  assert.equal((await page(quiet)).me, null);
+  assert.equal((await page(keen)).me.nickname, "Quick Squid 5");
+  assert.ok(await join("Quiet Shell 5"), "The name is free again.");
+});
+
+test("the page is shared between requests but never old for long", async () => {
+  const { sqlite, clock, join, play, page } = startContest(CONTEST), [ana, ben] = [await join("Coral Comet 2"), await join("Lunar Otter 2")];
+  await play(ana, 5);
+  assert.equal((await page(ben)).rows.length, 1);
+  await play(ben, 6);
+  assert.deepEqual((await page(ben)).rows.map(row => row.isMe), [true, false], "A new score shows at once.");
+  assert.deepEqual((await page(ana)).rows.map(row => row.isMe), [false, true]);
+  // Another copy of the server changed something.
+  sqlite.exec("UPDATE entries SET score = 50 WHERE score = 5");
+  assert.equal((await page(ana)).rows[0].score, 6);
+  clock.now += 15_000;
+  assert.equal((await page(ana)).rows[0].score, 50);
 });
 
 test("joining needs one of the game's names and an answer to the rules", async () => {
@@ -126,7 +210,7 @@ async function finishWeek(options) {
   const { week, places } = await results();
   const admin = (path, body, token = ADMIN_KEY) => call("POST", `/v1/admin/${path}`, { token, body: { week, ...body } });
   return {
-    ...contest, ana, ben, week, results, admin, first: places[0].player, second: places[1].player,
+    ...contest, startRun: contest.start, ana, ben, week, results, admin, first: places[0].player, second: places[1].player,
     start: (token, email, isAdult = true) => call("POST", "/v1/me/claim", { token, body: { email, isAdult } }),
     finish: (token, code = contest.emails.at(-1).code) => call("POST", "/v1/me/claim/code", { token, body: { code } }),
     wrong: () => contest.emails.at(-1).code === "000000" ? "111111" : "000000",
@@ -148,7 +232,7 @@ test("an adult claims a checked prize with a code, and the address is never show
   assert.deepEqual({ ...emails[0], code: null }, { to: address, code: null, nickname: "Coral Comet 2", prize: "$10" });
   assert.match(emails[0].code, /^\d{6}$/);
   assert.equal((await prize(ana)).state, "codeSent");
-  assert.equal((await results()).places[0].prize.email, null, "Nobody has confirmed the address yet.");
+  assert.equal((await results()).prizes[0].email, null, "Nobody has confirmed the address yet.");
   refused(await finish(ana, wrong()), 400, "code_is_wrong");
 
   const secrets = [address, "example.com", emails[0].code, ana];
@@ -160,7 +244,7 @@ test("an adult claims a checked prize with a code, and the address is never show
   assert.equal((await prize(ana)).state, "claimed");
   refused(await finish(ana), 410, "code_expired");
   refused(await start(ana, "other@example.com"), 403, "no_prize");
-  assert.equal((await results()).places[0].prize.email, address);
+  assert.equal((await results()).prizes[0].email, address);
 
   // The claim does not run out, and the address goes once the prize is paid.
   clock.now += 30 * DAY;
@@ -192,7 +276,7 @@ test("a prize nobody claims in 14 days can go to the next player", async () => {
   await start(ben, "parent@example.com");
   assert.equal((await finish(ben)).state, "claimed");
 
-  // An address that was never confirmed does not stay.
+  // An address that was never confirmed does not stay. (The organizer takes the prize back first.)
   await admin("disqualify", { player: second });
   assert.equal(await prize(ben), null);
   await admin("offer", { player: first });
@@ -219,6 +303,67 @@ test("codes run out, cannot be guessed, and are limited", async () => {
   assert.equal((await finish(ana)).state, "claimed");
 });
 
+test("many claims at once do not get around the limits", async () => {
+  const { emails, ana, first, admin, start } = await finishWeek();
+  await admin("offer", { player: first });
+  await Promise.all(Array.from({ length: 20 }, (_, i) => start(ana, `parent${i}@example.com`)));
+  assert.equal(emails.length, 3);
+});
+
+test("a wrong address or five wrong codes do not block the next try", async () => {
+  const { ana, first, admin, start, finish, wrong, prize } = await finishWeek();
+  await admin("offer", { player: first });
+  await start(ana, "typo@example.com");
+  for (let i = 0; i < 5; i++) await finish(ana, wrong());
+  assert.equal((await prize(ana)).state, "offered", "The code no longer works, so the app asks for an address again.");
+  await start(ana, "parent@example.com");
+  assert.equal((await finish(ana)).state, "claimed");
+});
+
+test("a week's prize is claimed once, even when two players try", async () => {
+  const contest = await finishWeek(), { sqlite, clock, emails, ana, ben, first, second, admin, start, finish, prize } = contest;
+  await admin("offer", { player: first });
+  clock.now += 14 * DAY - MINUTE;
+  await start(ana, "ana@example.com");
+  const code = emails.at(-1).code, late = sendSlowly(contest, "/v1/me/claim/code", ana, { code }, 2 * MINUTE);
+  refused(await late, 403, "no_prize");
+  await admin("offer", { player: second });
+  await start(ben, "ben@example.com");
+  assert.equal((await finish(ben)).state, "claimed");
+  // Even if the first offer were somehow still open.
+  sqlite.prepare("UPDATE prizes SET offered_at = ? WHERE player = ?").run(clock.now, first);
+  await start(ana, "ana2@example.com");
+  refused(await finish(ana), 403, "no_prize");
+  assert.equal((await prize(ben)).state, "claimed");
+  assert.throws(() => sqlite.prepare("UPDATE prizes SET claimed_at = 1 WHERE player = ?").run(first), /UNIQUE/);
+});
+
+test("leaving after a claim does not let the same week be paid twice", async () => {
+  for (const isPaid of [false, true]) {
+    const { ana, first, second, admin, start, finish, call, results, sqlite } = await finishWeek();
+    await admin("offer", { player: first });
+    await start(ana, "parent@example.com");
+    await finish(ana);
+    if (isPaid) await admin("paid", { player: first });
+    await call("DELETE", "/v1/me", { token: ana });
+    refused(await admin("offer", { player: second }), 409, "already_offered");
+    const [kept] = (await results()).prizes;
+    assert.deepEqual([kept.nickname, kept.email, Boolean(kept.paidAt)], ["Coral Comet 2", isPaid ? null : "parent@example.com", isPaid]);
+    assert.equal((await admin("paid", { player: first })).status, isPaid ? 404 : 200);
+    assert.equal(sqlite.prepare("SELECT email FROM prizes").get().email, null);
+  }
+});
+
+test("a prize cannot be offered while last-second runs are being saved", async () => {
+  const { clock, call, join, play } = startContest("2027-01-11T05:55:00Z"), token = await join("Coral Comet 2");
+  await play(token, 5);
+  clock.now = Date.parse("2027-01-11T06:05:00Z");
+  const { week, places } = await call("GET", "/v1/admin/results", { token: ADMIN_KEY }), offer = () => call("POST", "/v1/admin/offer", { token: ADMIN_KEY, body: { week, player: places[0].player } });
+  refused(await offer(), 400, "not_a_winner");
+  clock.now += 5 * MINUTE;
+  assert.equal((await offer()).status, 200);
+});
+
 test("all codes together stay within Resend's free plan", async () => {
   const { sqlite, clock, ana, first, admin, start } = await finishWeek();
   await admin("offer", { player: first });
@@ -236,14 +381,16 @@ test("without an email service, the rest of the contest still works", async () =
 });
 
 test("only the organizer sees who won and can offer, pay or disqualify", async () => {
-  const { ana, ben, first, second, week, results, admin, page, play, call, prize } = await finishWeek();
+  const { ana, ben, first, second, week, results, admin, page, play, startRun: start, call, prize } = await finishWeek();
   for (const token of [undefined, ana, `${ADMIN_KEY}x`]) {
     refused(await call("GET", "/v1/admin/results", { token }), 404, "not_found");
     for (const path of ["offer", "paid", "disqualify"]) refused(await call("POST", `/v1/admin/${path}`, { token, body: { week, player: first } }), 404, "not_found");
   }
-  const { isContest, places } = await results();
+  const { isContest, places, prizes } = await results();
   assert.deepEqual([week, isContest, places.length], ["2027-01-04", true, 2]);
-  assert.deepEqual([places[0].nickname, places[0].prize], ["Coral Comet 2", null]);
+  assert.deepEqual([places[0].nickname, prizes], ["Coral Comet 2", []]);
+  const { run, score } = places[0];
+  assert.equal(replay(run).score, score, "The organizer can watch the run again.");
   assert.ok(places[0].review.taps > 5 && places[0].review.seconds > 5);
 
   await admin("offer", { player: first });
@@ -255,7 +402,7 @@ test("only the organizer sees who won and can offer, pay or disqualify", async (
   assert.deepEqual((await page()).winners[0].top.map(row => row.nickname), ["Lunar Otter 2"]);
   assert.equal((await play(ana, 4)).status, 200, "Only that week's score was removed.");
   await admin("disqualify", { player: first, week: undefined });
-  refused(await play(ana, 5, 2), 403, "banned");
+  refused(await start(ana), 403, "banned");
   assert.deepEqual((await page()).rows, []);
 });
 
@@ -269,7 +416,7 @@ test("leaving removes everything about the player", async () => {
   await admin("offer", { player: first });
   await start(ana, "leaver@example.com");
   assert.equal((await call("DELETE", "/v1/me", { token: ana })).removed, true);
-  for (const [table, column] of [["players", "id"], ["entries", "player"], ["run_numbers", "player"], ["email_codes", "player"], ["prizes", "player"], ["email_sends", "player"]])
+  for (const [table, column] of [["players", "id"], ["entries", "player"], ["open_runs", "player"], ["email_codes", "player"], ["prizes", "player"], ["email_sends", "player"]])
     assert.equal(sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE ${column} = ?`).get(first).count, 0, table);
   assert.equal((await page(ana)).me, null);
 });
@@ -295,9 +442,9 @@ test("problems never reveal private details", async context => {
 
 // The app reads page.json in its own tests, so both sides agree on every name and type.
 test("the page has exactly what the app expects", async () => {
-  const { ana, ben, first, admin, start, finish, page, play } = await finishWeek({ sponsor: "Example Co LLC", contact: "contest@example.com" });
+  const { ana, ben, first, admin, start, finish, startRun, page, play } = await finishWeek({ sponsor: "Example Co LLC", contact: "contest@example.com" });
   await play(ben, 8);
-  await play(ana, 5, 3);
+  await play(ana, 5);
   await admin("offer", { player: first });
   await start(ana, "parent@example.com");
   await finish(ana);
@@ -306,8 +453,10 @@ test("the page has exactly what the app expects", async () => {
     : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, shape(value[key])])) : typeof value;
   assert.equal(status, 200);
   assert.deepEqual(shape(real), shape(example));
-  assert.equal(real.me.lastRun, 3);
-  assert.equal((await page(ben)).me.lastRun, 1);
+  assert.equal((await page(ben)).me.prize, null);
+  const { status: started, ...open } = await startRun(ben), openExample = JSON.parse(readFileSync(new URL("open-run.json", import.meta.url), "utf8"));
+  assert.equal(started, 201);
+  assert.deepEqual(shape(open), shape(openExample));
 });
 
 test("the app shows the same version of the rules that the server asks for", () => {

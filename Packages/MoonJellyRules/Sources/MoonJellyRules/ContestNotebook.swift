@@ -1,26 +1,14 @@
 import Foundation
 
-/// What the contest needs to remember on this device, so runs made offline can still count.
+/// What the contest needs to remember on this device, so a run that could not be sent at once can still count.
 public struct ContestNotebook {
-    public struct Start: Equatable, Sendable {
-        public let week: String
-        public let number: Int
-        public let seed: UInt64
-    }
-
     private struct Saved: Codable {
         let page: ContestPage
         /// How far this device's clock is behind the server's, in seconds.
         let clockError: Double
     }
 
-    private struct LastRun: Codable {
-        let week: String
-        let number: Int
-    }
-
     private static let pageKey = "contestPage"
-    private static let lastRunKey = "contestLastRun"
     private static let waitingKey = "contestWaitingRun"
     private let defaults: UserDefaults
 
@@ -41,17 +29,14 @@ public struct ContestNotebook {
         date.addingTimeInterval(read(Saved.self, Self.pageKey)?.clockError ?? 0)
     }
 
-    /// Takes the next run number and its reef. Returns nil if this week's reefs are not known yet.
-    /// A number is used up when a run starts, so a reef cannot be tried again.
-    public func startRun(at date: Date) -> Start? {
-        guard let page, let me = page.me, !me.isBanned, let seed = UInt64(page.week.seed, radix: 16) else { return nil }
-        let now = serverTime(at: date)
-        guard now >= page.date(page.week.startsAt), now < page.date(page.week.endsAt) else { return nil }
-        let last = read(LastRun.self, Self.lastRunKey)
-        let used = last?.week == page.week.id ? last?.number ?? 0 : 0
-        let number = max(used, me.lastRun) + 1
-        write(LastRun(week: page.week.id, number: number), Self.lastRunKey)
-        return Start(week: page.week.id, number: number, seed: ContestRun.seed(week: seed, number: number))
+    /// True while a run in this reef can still start in time to count.
+    public func canStart(_ run: OpenRun, at date: Date, sparing seconds: Double = 0) -> Bool {
+        serverTime(at: date).addingTimeInterval(seconds) < Date(timeIntervalSince1970: run.startBy / 1000)
+    }
+
+    /// True if the newest page is about a week that has ended.
+    public func isPageOld(at date: Date) -> Bool {
+        page.map { serverTime(at: date) >= $0.date($0.week.endsAt) } ?? true
     }
 
     /// The best run that the server has not seen yet.
@@ -71,7 +56,7 @@ public struct ContestNotebook {
     }
 
     public func erase() {
-        for key in [Self.pageKey, Self.lastRunKey, Self.waitingKey] { defaults.removeObject(forKey: key) }
+        for key in [Self.pageKey, Self.waitingKey] { defaults.removeObject(forKey: key) }
     }
 
     private func read<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {

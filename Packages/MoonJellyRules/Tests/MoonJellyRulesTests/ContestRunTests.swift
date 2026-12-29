@@ -2,17 +2,12 @@ import MoonJellyRules
 import XCTest
 
 final class ContestRunTests: XCTestCase {
-    private struct Recording: Encodable {
-        let weekSeed: String
-        let run: ContestRun
-    }
-
     /// Plays good and careless runs. The server's tests read the file and must reach the same scores.
     func testEveryRunCanBePlayedAgainFromItsTaps() throws {
-        var recordings: [Recording] = []
+        var recordings: [ContestRun] = []
         for number in 1...300 {
-            let weekSeed = UInt64(number) &* 0xD134_2543_DE82_EF95
-            let seed = ContestRun.seed(week: weekSeed, number: number)
+            // Small ones too, which need zeros in front when they are sent.
+            let seed = number % 10 == 0 ? UInt64(number) : UInt64(number) &* 0xD134_2543_DE82_EF95
             // Two long ones, to time how long the server needs for them.
             let gaps = number == 1 ? 400 : number == 2 ? 200 : 100
             let game = try number <= 30 ? carefulRun(seed: seed, gaps: gaps) : carelessRun(seed: seed)
@@ -30,9 +25,10 @@ final class ContestRunTests: XCTestCase {
                 copy.step()
             }
             XCTAssertEqual(copy, game)
-            recordings.append(
-                Recording(
-                    weekSeed: "\(weekSeed)", run: ContestRun(week: "2027-01-04", number: number, game: game)))
+            let recording = ContestRun(week: "2027-01-04", game: game)
+            XCTAssertEqual(recording.seed.count, 16)
+            XCTAssertEqual(UInt64(recording.seed, radix: 16), seed)
+            recordings.append(recording)
         }
         if let path = ProcessInfo.processInfo.environment["SWIFT_RUNS"] {
             try JSONEncoder().encode(recordings).write(to: URL(fileURLWithPath: path))

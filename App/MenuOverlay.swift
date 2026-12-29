@@ -102,6 +102,11 @@ struct MenuOverlay: View {
                 button("Home", unit: unit) { model.goHome() }
                 button("Settings", opens: .settings, unit: unit)
             }
+            if let note = model.contest.lastRunNote {
+                OutlinedText(text: note, size: 11.5 * unit, outline: 4 * unit)
+                    .allowsHitTesting(false)
+                    .padding(.top, 4 * unit)
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 24 * unit)

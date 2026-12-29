@@ -57,10 +57,11 @@ struct ContestBanner: View {
 
     private func detail(at date: Date) -> String {
         if hasPrize { return "Tap here with your parent or guardian." }
+        if announcesPrize, contest.isNextRunMissing { return "Go online to compete" }
         return switch contest.phase(at: date) {
         case .practice?: "Launches \(contest.schedule?.launchDay ?? "soon")!"
         case .live?: "This week ends in"
-        case nil: "Connect to the internet to see it"
+        case nil: contest.isConnected ? "Connect to the internet to see it" : "Coming soon"
         }
     }
 

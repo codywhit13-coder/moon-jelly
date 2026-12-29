@@ -21,6 +21,9 @@ struct MoonJellyApp: App {
                     }
                 }
                 .task { model.gameCenter.start() }
+                .task(id: scenePhase) {
+                    if scenePhase == .active { await model.contest.keepReady() }
+                }
                 .onChange(of: scenePhase) {
                     // A good moment to send scores that were made offline.
                     guard scenePhase == .active else { return }

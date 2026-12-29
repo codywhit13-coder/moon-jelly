@@ -1,10 +1,13 @@
 // Everything secret is made from CONTEST_SECRET, which is only ever stored with the hosting company.
-// Changing it makes saved email addresses unreadable and changes the week's reefs.
+// Changing it makes saved email addresses unreadable.
 const text = new TextEncoder();
 const hex = bytes => [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 const fromHex = value => Uint8Array.from(value.match(/../g) ?? [], pair => parseInt(pair, 16));
 
-export const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const randomHex = length => hex(crypto.getRandomValues(new Uint8Array(length)));
+export const randomToken = () => randomHex(32);
+// 16 hex digits that decide where every rock of one run is.
+export const randomSeed = () => randomHex(8);
 export const hash = async value => hex(await crypto.subtle.digest("SHA-256", text.encode(value)));
 
 // Six digits, each equally likely.
@@ -20,8 +23,6 @@ export async function makeSecrets(secret) {
   const sign = async (purpose, value) => crypto.subtle.sign("HMAC", master, text.encode(`${purpose}:${value}`));
   const emailKey = await crypto.subtle.importKey("raw", await sign("email-key", ""), "AES-GCM", false, ["encrypt", "decrypt"]);
   return {
-    // 16 hex digits, from which every reef of the week is made. Nobody can know it before the week begins.
-    weekSeed: async week => hex(await sign("week", week)).slice(0, 16),
     emailHash: async email => hex(await sign("email", email)),
     codeHash: async (player, code) => hex(await sign("code", `${player}:${code}`)),
     async encrypt(value) {

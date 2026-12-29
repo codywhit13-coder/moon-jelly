@@ -7,8 +7,6 @@ public struct ContestPage: Codable, Equatable, Sendable {
         public let id: String
         let startsAt: Double
         let endsAt: Double
-        /// 16 hex digits that decide the week's reefs.
-        let seed: String
     }
 
     public struct Row: Codable, Equatable, Sendable {
@@ -31,8 +29,6 @@ public struct ContestPage: Codable, Equatable, Sendable {
         /// Missing until the player has a score this week.
         public let score: Int?
         public let rank: Int?
-        /// The highest run number the server has seen from this player this week.
-        let lastRun: Int
         /// A prize that still has to be claimed or paid.
         public let prize: Prize?
     }

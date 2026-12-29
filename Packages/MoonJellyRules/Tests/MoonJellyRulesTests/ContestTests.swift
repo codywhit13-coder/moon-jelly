@@ -31,14 +31,15 @@ final class ContestTests: XCTestCase {
         return try JSONDecoder().decode(ContestPage.self, from: Data(text.utf8))
     }
 
-    private func run(week: String = "2027-01-11", number: Int, gaps: Int) throws -> ContestRun {
-        let plan = try XCTUnwrap(PathFinder.taps(seed: 9, gaps: gaps, margin: 6))
-        var game = GameState(seed: 9)
+    private func run(week: String = "2027-01-11", seed: UInt64 = 9, gaps: Int, extraSteps: Int = 0) throws -> ContestRun {
+        let plan = try XCTUnwrap(PathFinder.taps(seed: seed, gaps: gaps, margin: 6))
+        var game = GameState(seed: seed)
         for tap in plan.dropLast() {
             if tap { game.pulse() }
             for _ in 0..<PathFinder.stepsPerDecision { game.step() }
         }
-        return ContestRun(week: week, number: number, game: game)
+        for _ in 0..<extraSteps { game.step() }
+        return ContestRun(week: week, game: game)
     }
 
     func testPracticeEndsAndWeeksChangeAtMidnightInChicago() throws {
@@ -86,65 +87,50 @@ final class ContestTests: XCTestCase {
         XCTAssertNil(try examplePage([(#""Lunar Otter 2", "score": 8, "isMe": false"#, #""Coral Comet 2", "score": 8, "isMe": true"#)]).myRow)
     }
 
-    func testRunNumbersGoUpAndSurviveARestart() throws {
-        let now = try date("2027-01-13T18:00:00Z")
-        XCTAssertNil(notebook.startRun(at: now), "The reefs are not known yet.")
-        notebook.save(try examplePage(), receivedAt: now)
+    func testARunCanStartUntilTheServersClockSaysNo() throws {
+        let root = URL(fileURLWithPath: #filePath).pathComponents.dropLast(5).joined(separator: "/").dropFirst()
+        let text = try String(contentsOfFile: "\(root)/server/test/open-run.json", encoding: .utf8)
+        let open = try JSONDecoder().decode(OpenRun.self, from: Data(text.utf8))
+        XCTAssertEqual(open.week, "2027-01-11")
+        XCTAssertEqual(open.reef, 255)
 
-        let first = try XCTUnwrap(notebook.startRun(at: now))
-        XCTAssertEqual(first.number, 4, "The server has already seen three.")
-        XCTAssertEqual(first.week, "2027-01-11")
-        XCTAssertEqual(first.seed, ContestRun.seed(week: 255, number: 4))
-        XCTAssertEqual(ContestNotebook(defaults: defaults).startRun(at: now)?.number, 5)
-
-        // A new week starts from 1 again.
-        let next = [("2027-01-11", "2027-01-18"), ("1799647200000", "1800252000000"), (#""endsAt": 1800252000000"#, #""endsAt": 1800856800000"#), (#""lastRun": 3"#, #""lastRun": 0"#)]
-        notebook.save(try examplePage(next), receivedAt: now)
-        XCTAssertNil(notebook.startRun(at: now), "That week has not begun.")
-        XCTAssertEqual(notebook.startRun(at: now.addingTimeInterval(7 * 86_400))?.number, 1)
-    }
-
-    func testTheServersClockDecidesWhenAWeekEnds() throws {
-        let page = try examplePage()
-        // This device's clock is an hour fast.
+        // This device's clock is an hour fast. The run has to start by 18:10 on the server's clock.
         let now = try date("2027-01-13T19:00:00Z")
-        notebook.save(page, receivedAt: now)
+        notebook.save(try examplePage(), receivedAt: now)
         XCTAssertEqual(notebook.serverTime(at: now), try date("2027-01-13T18:00:00Z"))
-        XCTAssertNotNil(notebook.startRun(at: try date("2027-01-18T06:59:59Z")))
-        XCTAssertNil(notebook.startRun(at: try date("2027-01-18T07:00:00Z")))
+        XCTAssertTrue(notebook.canStart(open, at: try date("2027-01-13T19:09:59Z")))
+        XCTAssertFalse(notebook.canStart(open, at: try date("2027-01-13T19:10:00Z")))
+        XCTAssertFalse(notebook.canStart(open, at: try date("2027-01-13T19:09:00Z"), sparing: 120))
     }
 
-    func testOnlyPlayersWhoEnteredGetContestReefs() throws {
-        let now = try date("2027-01-13T18:00:00Z")
-        let page = try JSONEncoder().encode(try examplePage())
-        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: page) as? [String: Any])
-        fields["me"] = nil
-        let signedOut = try JSONDecoder().decode(ContestPage.self, from: JSONSerialization.data(withJSONObject: fields))
-        XCTAssertNil(signedOut.me)
-        notebook.save(signedOut, receivedAt: now)
-        XCTAssertNil(notebook.startRun(at: now))
-        notebook.save(try examplePage([(#""isBanned": false"#, #""isBanned": true"#)]), receivedAt: now)
-        XCTAssertNil(notebook.startRun(at: now))
+    func testAPageIsOldOnceItsWeekHasEnded() throws {
+        XCTAssertTrue(notebook.isPageOld(at: .now), "There is none yet.")
+        notebook.save(try examplePage(), receivedAt: try date("2027-01-13T18:00:00Z"))
+        XCTAssertFalse(notebook.isPageOld(at: try date("2027-01-18T05:59:59Z")))
+        XCTAssertTrue(notebook.isPageOld(at: try date("2027-01-18T06:00:00Z")))
     }
 
     func testOnlyTheBestRunWaitsToBeSent() throws {
-        notebook.add(try run(number: 1, gaps: 6))
-        XCTAssertEqual(notebook.waiting?.number, 1)
-        notebook.add(try run(number: 2, gaps: 6))
-        XCTAssertEqual(notebook.waiting?.number, 1, "An equal score keeps the earlier run.")
-        let better = try run(number: 3, gaps: 12)
+        let first = try run(gaps: 6)
+        let equal = try run(gaps: 6, extraSteps: 1)
+        XCTAssertEqual(first.score, equal.score)
+        XCTAssertNotEqual(first, equal)
+        notebook.add(first)
+        notebook.add(equal)
+        XCTAssertEqual(notebook.waiting, first, "An equal score keeps the earlier run.")
+        let better = try run(seed: 10, gaps: 14)
         notebook.add(better)
         XCTAssertEqual(ContestNotebook(defaults: defaults).waiting, better)
-        notebook.remove(try run(number: 1, gaps: 6))
+        notebook.remove(first)
         XCTAssertEqual(notebook.waiting, better, "It replaced the one that was sent.")
         notebook.remove(better)
         XCTAssertNil(notebook.waiting)
 
         // The server already has 5 points from this week.
         notebook.save(try examplePage(), receivedAt: .now)
-        notebook.add(try run(number: 4, gaps: 2))
+        notebook.add(try run(gaps: 2))
         XCTAssertNil(notebook.waiting)
-        notebook.add(try run(week: "2027-01-18", number: 1, gaps: 2))
+        notebook.add(try run(week: "2027-01-18", gaps: 2))
         XCTAssertEqual(notebook.waiting?.week, "2027-01-18")
         notebook.erase()
         XCTAssertNil(notebook.waiting)

@@ -16,6 +16,9 @@ contestKind.addEventListener("change", () => {
 });
 const oneOf = words => words[Math.floor(Math.random() * words.length)];
 const randomName = () => `${oneOf(contest.names.first)} ${oneOf(contest.names.second)} ${1 + Math.floor(Math.random() * 68)}`;
+// The player has entered, but runs cannot count without the server.
+const isMissingOut = () => Boolean(contest.me) && contestKind.value === "offline";
+const contestNote = () => isMissingOut() ? `<p class="run-note">No internet, so this run didn't count for the contest</p>` : "";
 const hasPrize = () => ["offered", "codeSent"].includes(contest.me?.prize);
 
 const contestReady = Promise.all([
@@ -45,7 +48,8 @@ function countdown() {
 function contestBanner(announcesPrize = false) {
   const phase = contestPhase();
   if (announcesPrize && hasPrize()) return `<span class="banner"><span>You won ${contest.prize}!<br>Tap here with your parent or guardian.</span></span>`;
-  const [first, second] = !phase ? [`Weekly ${contest.prize} contest`, "Connect to the internet to see it"]
+  const [first, second] = !phase ? [`Weekly ${contest.prize} contest`, announcesPrize && isMissingOut() ? "Go online to compete" : "Connect to the internet to see it"]
+    : announcesPrize && isMissingOut() ? [phase.isPractice ? `Weekly ${contest.prize} Cash Leaderboard` : `Weekly ${contest.prize} contest`, "Go online to compete"]
     : phase.isPractice ? [`Weekly ${contest.prize} Cash Leaderboard`, `Launches ${contest.launchDay}!`] : [`Weekly ${contest.prize} contest`, "This week ends in"];
   return `<span class="banner"><span>${first}<br>${second}</span><span class="clock" aria-hidden="true"></span></span>`;
 }
@@ -80,7 +84,7 @@ const ContestSheets = {
       <div class="list">${!isWeekly ? gameCenter : contestKind.value === "offline" ? contestBanner() + rulesLink + gameCenter : board}</div>`;
   },
   entry() {
-    return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me ? "" : `<p>The best score each week wins ${contest.prize}. Everyone swims the same reefs, and it's free.</p>`}
+    return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me ? "" : `<p>The best score each week wins ${contest.prize}. It's free, and you need the internet while you play.</p>`}
       <div class="field">Your player name<output class="name">${contest.name}</output><button class="wide" data-action="anotherName"><span>Pick another name</span></button></div>
       ${contest.me ? `${contest.name === contest.me.nickname ? "" : `<button class="wide main" data-action="rename"><span>Use this name</span></button>`}<button class="link leave" data-action="leave">Leave the contest</button>`
       : `${toggle("isAllowed", "I'm 18 or older, or my parent or guardian says I can enter")}${toggle("agrees", "I agree to the official rules")}
@@ -93,7 +97,7 @@ const ContestSheets = {
       offered: () => `${help}${field("email", "Parent or guardian's email", "We'll send a code now and a short form to sign later. We only use this address for this prize.", 'type="email"')}
         ${toggle("isAdult", "I'm 18 or older, and I'm the player or their parent or guardian")}<button class="wide main" data-action="sendCode"><span>Send me a code</span></button>
         <small>Claim it by Jan 25, 2027. After that, it goes to the next player.</small>`,
-      codeSent: () => `${help}${field("code", "Code", "We sent 6 digits to your email address. They work for 15 minutes.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Claim the prize</span></button>`,
+      codeSent: () => `${help}${field("code", "Code", "We sent 6 digits to your email address. They work for 15 minutes.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Claim the prize</span></button><button class="link" data-action="newCode">Get a new code or change the address</button>`,
       claimed: () => "<p>The prize is claimed!</p><p>We'll email the adult who claimed it a short form to sign, and then pay them.</p>",
     };
     return `<h2>Claim ${contest.prize}</h2><div class="list form">${steps[contest.me.prize]()}${problemText()}${rulesLink}</div>`;
@@ -121,6 +125,7 @@ const ContestActions = {
   enter: () => { readToggles(); if (check(contest.agrees.isAllowed && contest.agrees.agrees, "Turn on both switches to enter.")) contest.me = { nickname: contest.name, prize: null }; },
   rename: () => { contest.me.nickname = contest.name; redraw(); },
   sendCode: () => { readToggles(); if (check(contest.agrees.isAdult, "Only an adult can claim the prize.") && check(/^\S+@\S+\.\S+$/.test(typed("email")), "That doesn't look like an email address.")) contest.me.prize = "codeSent"; },
+  newCode: () => { contest.me.prize = "offered"; contest.problem = ""; redraw(); },
   confirm: () => { if (check(/^\d{6}$/.test(typed("code")), "That code isn't right. Check the email and try again.")) contest.me.prize = "claimed"; },
   leave: () => { if (confirm("Leave the contest? This deletes your name and your contest scores.")) { contest.me = null; contest.agrees = {}; redraw(); } },
 };
