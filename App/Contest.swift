@@ -114,11 +114,17 @@ final class Contest {
     var isNextRunMissing: Bool { isPlaying && hasAskedForRuns && nextRuns.isEmpty }
 
     /// Runs while the game is open. It keeps fresh reefs ready, sends what is still waiting and notices a new week.
+    /// It looks often, so there are new reefs soon after a week begins.
     func keepReady() async {
+        // Not known yet when the player comes back to the game.
+        hasAskedForRuns = false
+        var looks = 0
         while !Task.isCancelled {
             await prepareRuns()
-            if server != nil, !notebook.waiting.isEmpty || notebook.isPageOld(at: .now) { await refresh() }
-            try? await Task.sleep(for: .seconds(30))
+            let isDue = !notebook.waiting.isEmpty || notebook.isPageOld(at: .now)
+            if server != nil, isDue, looks.isMultiple(of: 6) { await refresh() }
+            looks += 1
+            try? await Task.sleep(for: .seconds(5))
         }
     }
 
@@ -127,7 +133,7 @@ final class Contest {
         guard let server, let token, isPlaying, !isPreparing else { return }
         isPreparing = true
         defer { isPreparing = false }
-        for _ in 0..<3 where nextRuns.filter({ notebook.canStart($0, at: .now, sparing: 120) }).count < 2 {
+        for _ in 0..<3 where nextRuns.filter({ notebook.isFresh($0, at: .now) }).count < 2 {
             guard let newest = try? await server.startRun(token: token) else { break }
             // The player may have left in the meantime.
             guard token == self.token else { return }

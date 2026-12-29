@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS players (
   nickname TEXT NOT NULL UNIQUE,
   rules_version TEXT NOT NULL,
   joined_at INTEGER NOT NULL,
+  renamed_at INTEGER NOT NULL DEFAULT 0,
   is_banned INTEGER NOT NULL DEFAULT 0
 );
 

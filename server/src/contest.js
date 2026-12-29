@@ -27,7 +27,8 @@ const PAGE_LIFE = 15_000, COUNTS_LIFE = 5 * MINUTE;
 // Keeps the names and the database's free allowance from being used up in one day.
 const JOINS_A_DAY = 5_000;
 // Entries that never got a score are removed, so their names can be used again.
-const UNUSED_ENTRY_LIFE = 30 * DAY;
+const UNUSED_ENTRY_LIFE = 7 * DAY;
+const RENAME_WAIT = 10 * MINUTE;
 
 // Something the player can be told about. The app turns the code into words.
 class Refusal extends Error {
@@ -108,6 +109,8 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     if (!mine) return { score: null, rank: null };
     const place = rows.findIndex(row => row.player === player.id);
     if (place >= 0) return { score: mine.score, rank: place + 1 };
+    // The rows can be a few seconds older than the score. A good one belongs among them already.
+    if (rows.length < PAGE_LENGTH || mine.score > rows.at(-1).score) return { score: mine.score, rank: 1 + rows.filter(row => row.score >= mine.score).length };
     const ahead = (await scoreCounts(week, time)).reduce((sum, { score, players }) => score > mine.score ? sum + players : sum, 0);
     return { score: mine.score, rank: Math.max(rows.length, ahead) + 1 };
   }
@@ -154,24 +157,31 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     // An adult, or a child whose parent agrees. The game never asks which, or how old the player is.
     need(isEligible === true && acceptsRules === RULES_VERSION, 400, "must_accept_rules");
     need(isContestName(nickname), 400, "nickname_not_allowed");
-    const token = randomToken(), time = now();
-    const { changes: isOpen } = await db.run(
-      "INSERT INTO join_days (day, joins) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET joins = joins + 1 WHERE joins < ?", Math.floor(time / DAY), JOINS_A_DAY);
-    need(isOpen, 429, "too_busy");
-    const { changes } = await db.run(
-      "INSERT INTO players (id, token_hash, nickname, rules_version, joined_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-      crypto.randomUUID(), await hash(token), nickname, RULES_VERSION, time);
-    need(changes, 409, "nickname_taken");
+    const token = randomToken(), token_hash = await hash(token), time = now(), day = Math.floor(time / DAY);
+    // Only people who really joined are counted, so asking for taken names does not use up the day.
+    const [{ changes }] = await db.batch([
+      [`INSERT INTO players (id, token_hash, nickname, rules_version, joined_at) SELECT ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM join_days WHERE day = ? AND joins >= ?) ON CONFLICT DO NOTHING`,
+      crypto.randomUUID(), token_hash, nickname, RULES_VERSION, time, day, JOINS_A_DAY],
+      [`INSERT INTO join_days (day, joins) SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM players WHERE token_hash = ?)
+        ON CONFLICT (day) DO UPDATE SET joins = joins + 1`, day, token_hash],
+    ]);
+    if (!changes) {
+      const isTaken = await db.one("SELECT 1 AS found FROM players WHERE nickname = ?", nickname);
+      throw isTaken ? new Refusal(409, "nickname_taken") : new Refusal(429, "full_today");
+    }
     return answer({ token, nickname }, 201);
   }
 
   async function rename(request) {
     const player = await requirePlayer(request), { nickname } = await readBody(request);
-    need(await allow("JOINS", player.id), 429, "too_busy");
     need(isContestName(nickname), 400, "nickname_not_allowed");
+    if (nickname === player.nickname) return answer({ nickname });
+    const time = now();
+    need(player.renamed_at <= time - RENAME_WAIT, 429, "renamed_recently");
     const { changes } = await db.run(
-      "UPDATE players SET nickname = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM players WHERE nickname = ? AND id <> ?)",
-      nickname, player.id, nickname, player.id);
+      "UPDATE players SET nickname = ?, renamed_at = ? WHERE id = ? AND renamed_at = ? AND NOT EXISTS (SELECT 1 FROM players WHERE nickname = ?)",
+      nickname, time, player.id, player.renamed_at, nickname);
     need(changes, 409, "nickname_taken");
     shared = undefined;
     return answer({ nickname });

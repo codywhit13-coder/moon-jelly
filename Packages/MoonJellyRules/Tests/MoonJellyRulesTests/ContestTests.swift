@@ -100,7 +100,14 @@ final class ContestTests: XCTestCase {
         XCTAssertEqual(notebook.serverTime(at: now), try date("2027-01-13T18:00:00Z"))
         XCTAssertTrue(notebook.canStart(open, at: try date("2027-01-13T19:09:59Z")))
         XCTAssertFalse(notebook.canStart(open, at: try date("2027-01-13T19:10:00Z")))
-        XCTAssertFalse(notebook.canStart(open, at: try date("2027-01-13T19:09:00Z"), sparing: 120))
+        XCTAssertTrue(notebook.isFresh(open, at: try date("2027-01-13T19:07:59Z")))
+        XCTAssertFalse(notebook.isFresh(open, at: try date("2027-01-13T19:08:00Z")))
+
+        // Nothing newer can be had just before the week ends.
+        let last = try JSONDecoder().decode(
+            OpenRun.self, from: Data(text.replacingOccurrences(of: "1799863800000", with: "1800252000000").utf8))
+        XCTAssertTrue(notebook.isFresh(last, at: try date("2027-01-18T06:59:50Z")))
+        XCTAssertFalse(notebook.isFresh(last, at: try date("2027-01-18T07:00:00Z")))
     }
 
     func testAPageIsOldOnceItsWeekHasEnded() throws {

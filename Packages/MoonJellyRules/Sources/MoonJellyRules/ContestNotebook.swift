@@ -30,8 +30,16 @@ public struct ContestNotebook {
     }
 
     /// True while a run in this reef can still start in time to count.
-    public func canStart(_ run: OpenRun, at date: Date, sparing seconds: Double = 0) -> Bool {
-        serverTime(at: date).addingTimeInterval(seconds) < Date(timeIntervalSince1970: run.startBy / 1000)
+    public func canStart(_ run: OpenRun, at date: Date) -> Bool { secondsLeft(for: run, at: date) > 0 }
+
+    /// False once a newer reef should replace this one. At the end of a week, there is no better one yet.
+    public func isFresh(_ run: OpenRun, at date: Date) -> Bool {
+        let left = secondsLeft(for: run, at: date)
+        return left > 120 || left > 0 && run.startBy == page?.week.endsAt
+    }
+
+    private func secondsLeft(for run: OpenRun, at date: Date) -> TimeInterval {
+        Date(timeIntervalSince1970: run.startBy / 1000).timeIntervalSince(serverTime(at: date))
     }
 
     /// True if the newest page is about a week that has ended.

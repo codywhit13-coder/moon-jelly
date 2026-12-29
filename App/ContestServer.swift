@@ -27,6 +27,8 @@ enum ContestProblem: Error, Equatable {
         case "code_is_wrong": "That code isn't right. Check the email and try again."
         case "code_expired": "That code no longer works. Ask for a new one."
         case "too_busy": "The contest is busy. Try again in a minute."
+        case "full_today": "No more players can join today. Try again tomorrow."
+        case "renamed_recently": "You can change your name again in 10 minutes."
         case "banned": "This player can't take part in the contest."
         default: "That didn't work. Try again later."
         }

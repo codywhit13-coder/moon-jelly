@@ -156,10 +156,10 @@ test("requests are limited by address, joining more strictly, and runs by player
   refused(await page(token), 429, "too_busy");
 });
 
-test("entries without a score are removed after a month, and nobody else", async () => {
+test("entries without a score are removed after a week, and nobody else", async () => {
   const { clock, tidy, join, play, page } = startContest(CONTEST), [quiet, keen] = [await join("Quiet Shell 5"), await join("Quick Squid 5")];
   await play(keen, 3);
-  clock.now += 31 * DAY;
+  clock.now += 8 * DAY;
   await tidy();
   assert.equal((await page(quiet)).me, null);
   assert.equal((await page(keen)).me.nickname, "Quick Squid 5");
@@ -189,8 +189,10 @@ test("a run that is still being checked is not saved once the player has left or
 test("joining stops for the day before the free allowance is used up", async () => {
   const { sqlite, clock, call, join } = startContest(CONTEST);
   await join("Coral Comet 2");
+  for (let i = 0; i < 3; i++) await join("Coral Comet 2");
+  assert.equal(sqlite.prepare("SELECT joins FROM join_days").get().joins, 1, "Taken names do not count.");
   sqlite.exec("UPDATE join_days SET joins = 5000");
-  refused(await call("POST", "/v1/join", { body: { nickname: "Coral Comet 3", isEligible: true, acceptsRules: RULES_VERSION } }), 429, "too_busy");
+  refused(await call("POST", "/v1/join", { body: { nickname: "Coral Comet 3", isEligible: true, acceptsRules: RULES_VERSION } }), 429, "full_today");
   clock.now += DAY;
   assert.ok(await join("Coral Comet 3"));
 });
@@ -205,7 +207,7 @@ test("everyone on one IPv6 connection shares its limit", async () => {
 test("players below the page still see their rank", async () => {
   const { sqlite, clock, join, play, page } = startContest(CONTEST), token = await join("Coral Comet 2");
   await play(token, 3);
-  const add = sqlite.prepare("INSERT INTO entries (week, player, score, received_at, run) VALUES ('2027-01-04', ?, ?, 0, '{}')"), name = sqlite.prepare("INSERT INTO players VALUES (?, ?, ?, '1', 0, 0)");
+  const add = sqlite.prepare("INSERT INTO entries (week, player, score, received_at, run) VALUES ('2027-01-04', ?, ?, 0, '{}')"), name = sqlite.prepare("INSERT INTO players VALUES (?, ?, ?, '1', 0, 0, 0)");
   for (let i = 0; i < 40; i++) { name.run(`p${i}`, `h${i}`, `n${i}`); add.run(`p${i}`, i < 30 ? 50 : 1); }
   clock.now += 6 * MINUTE;
   const { me, rows } = await page(token);
@@ -222,6 +224,10 @@ test("the page is shared between requests but never old for long", async () => {
   // Another copy of the server changed something.
   sqlite.exec("UPDATE entries SET score = 50 WHERE score = 5");
   assert.equal((await page(ana)).rows[0].score, 6);
+  // Someone's first score reached that copy too, so the rows here do not have it yet.
+  const cy = await join("Sunny Star 2");
+  sqlite.exec("INSERT INTO entries (week, player, score, received_at, run) SELECT '2027-01-04', id, 40, 0, '{}' FROM players WHERE nickname = 'Sunny Star 2'");
+  assert.equal((await page(cy)).me.rank, 1);
   clock.now += 15_000;
   assert.equal((await page(ana)).rows[0].score, 50);
 });
@@ -239,7 +245,7 @@ test("joining needs one of the game's names and an answer to the rules", async (
 });
 
 test("a name can be changed, but not to someone else's", async () => {
-  const { call, join, page } = startContest(CONTEST), token = await join("Coral Comet 1");
+  const { clock, call, join, page } = startContest(CONTEST), token = await join("Coral Comet 1");
   await join("Coral Comet 2");
   const rename = nickname => call("PATCH", "/v1/me", { token, body: { nickname } });
   refused(await rename("Coral Comet 2"), 409, "nickname_taken");
@@ -247,6 +253,10 @@ test("a name can be changed, but not to someone else's", async () => {
   assert.equal((await rename("Coral Comet 1")).status, 200);
   assert.equal((await rename("Lucky Turtle 8")).status, 200);
   assert.equal((await page(token)).me.nickname, "Lucky Turtle 8");
+  clock.now += 9 * MINUTE;
+  refused(await rename("Lucky Turtle 9"), 429, "renamed_recently");
+  clock.now += MINUTE;
+  assert.equal((await rename("Lucky Turtle 9")).status, 200);
 });
 
 // Two players finish a contest week, and the organizer looks at the results.
