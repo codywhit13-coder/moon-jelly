@@ -194,9 +194,35 @@ test("leaving removes everything about the player", async () => {
   await call("POST", "/v1/me/email", { token, body: { email: "leaver@example.com" } });
   await play(token, 5);
   assert.equal((await call("DELETE", "/v1/me", { token })).removed, true);
-  for (const table of ["players", "entries", "run_numbers", "email_codes", "email_sends"])
+  for (const table of ["players", "entries", "run_numbers", "email_codes"])
     assert.equal(sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count, 0, table);
   assert.equal((await page(token)).me, null);
+  assert.deepEqual(sqlite.prepare("SELECT player FROM email_sends").all().map(row => row.player), [""]);
+});
+
+test("leaving and joining again does not get around the email limits", async () => {
+  const { sqlite, clock, call, join } = startContest(CONTEST);
+  const start = (token, email) => call("POST", "/v1/me/email", { token, body: { email } });
+  for (let i = 0; i < 3; i++) {
+    const token = await join("Again");
+    assert.equal((await start(token, "target@example.com")).status, 200);
+    await call("DELETE", "/v1/me", { token });
+  }
+  const token = await join("Again");
+  refused(await start(token, "target@example.com"), 429, "too_many_codes");
+
+  // The whole contest stays within Resend's free plan.
+  for (let i = 0; i < 87; i++) sqlite.prepare("INSERT INTO email_sends VALUES (?, '', ?)").run(`other ${i}`, clock.now);
+  refused(await start(token, "new@example.com"), 429, "too_many_codes");
+  clock.now += 86_400_001;
+  assert.equal((await start(token, "new@example.com")).status, 200);
+});
+
+test("the player is told when a code could not be sent", async context => {
+  context.mock.method(console, "error", () => {});
+  const { call, join } = startContest(CONTEST, { sendCode: async () => { throw new Error("Resend answered 429"); } });
+  refused(await call("POST", "/v1/me/email", { token: await join("No Luck"), body: { email: "a@example.com" } }), 503, "email_unavailable");
+  assert.ok(!JSON.stringify(console.error.mock.calls.map(item => item.arguments)).includes("example.com"));
 });
 
 test("problems never reveal private details", async context => {

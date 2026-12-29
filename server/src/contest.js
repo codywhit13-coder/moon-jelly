@@ -9,7 +9,9 @@ const PAGE_LENGTH = 25, WINNER_WEEKS = 4, PLACES = 3;
 const MAX_BODY = 200_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const CODE_LIFE = 15 * MINUTE, CODE_TRIES = 5;
-const CODES_AN_HOUR = 3, CODES_A_DAY = 5, ALL_CODES_A_DAY = 200;
+const CODES_AN_HOUR = 3, CODES_A_DAY = 5;
+// Resend's free plan sends 100 emails a day and 3,000 a month.
+const ALL_CODES_A_DAY = 90;
 // Clocks and connections are never perfect.
 const TIME_SLACK = 5_000;
 
@@ -163,7 +165,12 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     await db.run(
       "INSERT INTO email_codes (player, code_hash, expires_at, tries) VALUES (?, ?, ?, 0) ON CONFLICT (player) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0",
       player.id, await codeHash(player.id, code), time + CODE_LIFE);
-    await sendCode({ to: address, code });
+    try {
+      await sendCode({ to: address, code });
+    } catch (error) {
+      console.error("A code could not be sent:", error?.message);
+      throw new Refusal(503, "email_unavailable");
+    }
     return answer({ email: "unverified" });
   }
 
@@ -183,11 +190,13 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
     return answer({ email: "verified" });
   }
 
-  // Removes everything about the player, including old scores.
+  // Removes everything about the player, including old scores. What stays for a day is a scrambled record that
+  // a code was sent, without the player. Otherwise leaving and joining again would get around the limits.
   async function leave(request) {
     const player = await findPlayer(request);
     need(player, 401, "not_joined");
-    for (const table of ["entries", "run_numbers", "email_codes", "email_sends"]) await db.run(`DELETE FROM ${table} WHERE player = ?`, player.id);
+    await db.run("UPDATE email_sends SET player = '' WHERE player = ?", player.id);
+    for (const table of ["entries", "run_numbers", "email_codes"]) await db.run(`DELETE FROM ${table} WHERE player = ?`, player.id);
     await db.run("DELETE FROM players WHERE id = ?", player.id);
     return answer({ removed: true });
   }

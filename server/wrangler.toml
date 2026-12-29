@@ -1,5 +1,10 @@
 # Settings for hosting on Cloudflare. Nothing here is secret.
-# CONTEST_SECRET, ADMIN_KEY and SPONSOR (the business that runs the contest) are kept with Cloudflare instead.
+# These are kept with Cloudflare instead:
+#   CONTEST_SECRET  at least 32 random characters. Never change it once the contest has begun.
+#   ADMIN_KEY       at least 32 random characters, to see the winners and their addresses.
+#   SPONSOR         the business that runs the contest.
+#   RESEND_KEY      a Resend key that may only send emails.
+#   MAIL_FROM       the sender, such as: Contest <contest@example.com>
 name = "jellivator-contest"
 main = "src/worker.js"
 compatibility_date = "2026-12-01"
@@ -8,6 +13,8 @@ compatibility_date = "2026-12-01"
 # The first contest week. It must be a Monday. Change it here to move the launch, without updating the app.
 LAUNCH_DATE = "2027-01-04"
 PRIZE = "$10"
+# The same as in Support/Name.xcconfig. A test compares them.
+GAME_NAME = "Jellivator"
 
 [[d1_databases]]
 binding = "DB"
