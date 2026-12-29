@@ -10,8 +10,8 @@ const MAX_BODY = 200_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const CODE_LIFE = 15 * MINUTE, CODE_TRIES = 5;
 const CODES_AN_HOUR = 3, CODES_A_DAY = 5;
-// Resend's free plan sends 100 emails a day and 3,000 a month.
-const ALL_CODES_A_DAY = 90;
+// Resend's free plan sends 100 emails a day and 3,000 a month, and the sponsor's website shares it. This leaves it half.
+const ALL_CODES_A_DAY = 50;
 // Clocks and connections are never perfect.
 const TIME_SLACK = 5_000;
 
