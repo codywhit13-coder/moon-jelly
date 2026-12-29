@@ -52,7 +52,11 @@ test_on() {
     -destination "id=$2" \
     -derivedDataPath "$output/derived" \
     -parallel-testing-enabled NO \
-    -resultBundlePath "$output/$1.xcresult" || failed=1
+    -resultBundlePath "$output/$1.xcresult" | tee "$output/$1.log" || {
+    failed=1
+    # Shows the reason on the run's page, which is readable without signing in.
+    { grep -E "error: " "$output/$1.log" || true; } | cut -c1-600 | head -5 | sed "s/^/::error title=$1::/"
+  }
   save_screenshots "$1" || echo "Could not export screenshots for $1" >&2
 }
 
