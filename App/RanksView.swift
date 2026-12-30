@@ -1,7 +1,7 @@
 import MoonJellyRules
 import SwiftUI
 
-/// Every rank, the score that earns it and the color it unlocks.
+/// Every rank, the score that earns it and the skin it unlocks.
 struct RanksView: View {
     let model: GameModel
 
@@ -9,7 +9,7 @@ struct RanksView: View {
         MenuSheet(title: "Ranks") {
             ScrollView {
                 VStack(spacing: 2) {
-                    Text("Reach a score to earn its rank and color. Tap a color to wear it.")
+                    Text("Reach a score to earn its rank and skin. Tap one to wear it.")
                         .multilineTextAlignment(.center)
                         .padding(.vertical, 8)
                     ForEach(Rank.allCases, id: \.self) { row($0) }
@@ -32,7 +32,7 @@ struct RanksView: View {
                 picture(rank.seal, isEarned: isEarned)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rank.name).font(.print(20, relativeTo: .headline))
-                    Text(rank == .drifter ? "First rank" : "Score \(rank.score)")
+                    Text(rank == .drifter ? "First rank" : "Score \(rank.score)" + (rank.color.isPremium ? ", premium skin" : ""))
                         .font(.print(15, relativeTo: .subheadline))
                 }
                 Spacer()

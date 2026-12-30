@@ -1,0 +1,4 @@
+// The five skins that will be sold: Midnight Zone, Dragonfire, Koi Pond, Kintsugi and Northern Lights.
+// test: everyone can wear them for free, to try them out. Never send this to the App Store.
+// off:  nobody sees them. Use this until the shop is ready.
+PAID_SKINS = test

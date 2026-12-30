@@ -1,6 +1,6 @@
 /// Titles earned by the best score. Each unlocks a jelly color.
 public enum Rank: Int, CaseIterable, Sendable {
-    case drifter, ripple, current, tide, undertow, moon
+    case drifter, ripple, current, tide, undertow, moon, tempest, leviathan, eclipse
 
     public var name: String {
         switch self {
@@ -10,6 +10,9 @@ public enum Rank: Int, CaseIterable, Sendable {
         case .tide: "Tide"
         case .undertow: "Undertow"
         case .moon: "Moon"
+        case .tempest: "Tempest"
+        case .leviathan: "Leviathan"
+        case .eclipse: "Eclipse"
         }
     }
 

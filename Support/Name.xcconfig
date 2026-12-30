@@ -5,3 +5,4 @@ GAME_NAME = Jellivator
 
 #include "Contest.xcconfig"
 #include "Ads.xcconfig"
+#include "Skins.xcconfig"

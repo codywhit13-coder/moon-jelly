@@ -1,0 +1,340 @@
+// The inside of every premium jelly, drawn by the graphics chip. The phone and the browser preview share this file.
+// It is cut into parts at the lines that start with "//#". A skin needs "tools", its own part and "bell".
+// The phone turns this into Metal, so there is no mod() or atan(), and only main() can see the uniforms.
+//# tools
+float pHash(vec2 p) {
+  vec2 q = fract(p * vec2(123.34, 456.21));
+  q += dot(q, q + 45.32);
+  return fract(q.x * q.y);
+}
+float pNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float low = mix(pHash(i), pHash(i + vec2(1.0, 0.0)), u.x);
+  float high = mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), u.x);
+  return mix(low, high, u.y);
+}
+vec2 pTurn(vec2 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(p.x * c + p.y * s, p.y * c - p.x * s);
+}
+float pCloud(vec2 p) {
+  float sum = 0.0;
+  float part = 0.5;
+  vec2 q = p;
+  for (int i = 0; i < 4; i++) {
+    sum += part * pNoise(q);
+    q = vec2(1.6 * q.x - 1.2 * q.y, 1.2 * q.x + 1.6 * q.y) + 3.1;
+    part *= 0.5;
+  }
+  return sum / 0.9375;
+}
+float pStars(vec2 p, float share, float t) {
+  vec2 cell = floor(p);
+  vec2 at = p - cell - 0.5;
+  float seed = pHash(cell);
+  vec2 away = (vec2(pHash(cell + 7.0), pHash(cell + 13.0)) - 0.5) * 0.6;
+  float twinkle = 0.55 + 0.45 * sin(t * (2.0 + seed * 4.0) + seed * 40.0);
+  return step(1.0 - share, seed) * (1.0 - smoothstep(0.0, 0.2, length(at - away))) * twinkle;
+}
+vec2 pCorner(vec2 cell) {
+  return vec2(pHash(cell), pHash(cell + 17.0)) * 0.8 + 0.1;
+}
+// Broken pieces. x is the distance to the closest crack, y a number for the piece.
+vec2 pPieces(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 at = p - cell;
+  vec2 mine = vec2(0.0, 0.0);
+  vec2 id = cell;
+  float best = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 r = g + pCorner(cell + g) - at;
+      float d = dot(r, r);
+      if (d < best) { best = d; mine = r; id = cell + g; }
+    }
+  }
+  float crack = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 r = g + pCorner(cell + g) - at;
+      vec2 w = r - mine;
+      if (dot(w, w) > 0.0001) { crack = min(crack, dot(0.5 * (mine + r), normalize(w))); }
+    }
+  }
+  return vec2(crack, pHash(id + 3.0));
+}
+// Rows of overlapping scales. x is the distance from the middle of one, yz its place, w its height on screen.
+vec4 pScales(vec2 p) {
+  float top = floor(p.y) + 1.0;
+  vec4 found = vec4(1.0, 0.0, 0.0, 0.0);
+  float isFound = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float row = top - float(k);
+    float odd = abs(row - 2.0 * floor(row * 0.5)) * 0.5;
+    float column = floor(p.x - odd + 0.5) + odd;
+    float d = length(vec2(p.x - column, (p.y - row) * 0.8)) / 0.8;
+    if (isFound < 0.5 && d < 1.0) { found = vec4(d, column, row, p.y - row); isFound = 1.0; }
+  }
+  return found;
+}
+vec3 pGlow(vec3 c) { return 1.0 - exp(-1.55 * c); }
+
+//# midnight
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 q = n * (1.0 + 0.7 * rim) + vec2(0.05 * sin(t * 0.7), 0.04 * cos(t * 0.9));
+  vec2 eye = q - vec2(-0.3, 0.32);
+  float far = length(eye);
+  vec2 s = pTurn(eye, 1.9 / (far + 0.45) - t * 0.22);
+  vec2 warp = vec2(pCloud(s * 1.5 + t * 0.09), pCloud(s * 1.5 + vec2(5.2, 1.3) - t * 0.07));
+  float mist = pCloud(s * 1.7 + 2.2 * warp);
+  float strand = pCloud(s * 1.25 + 2.6 * warp.yx + 9.0);
+  float vein = pow(1.0 - abs(2.0 * strand - 1.0), 9.0);
+  float vein2 = pow(1.0 - abs(2.0 * mist - 1.0), 14.0);
+  vec3 c = vec3(0.014, 0.004, 0.04);
+  c += vec3(0.30, 0.05, 0.95) * pow(mist, 2.2) * 1.15;
+  c += mix(vec3(1.0, 0.10, 0.55), vec3(1.0, 0.55, 0.22), smoothstep(0.45, 0.75, warp.x)) * vein * 1.25;
+  c += vec3(0.10, 0.85, 1.0) * vein2 * 0.75;
+  c *= mix(0.12, 1.0, smoothstep(0.06, 0.42, far));
+  c += vec3(1.0, 0.72, 0.45) * (1.0 - smoothstep(0.0, 0.07, abs(far - 0.2))) * 0.5;
+  c += vec3(0.85, 0.92, 1.0) * (pStars(q * 5.0 + t * 0.05, 0.3, t) + 0.7 * pStars(q * 8.0 + t * 0.09 + 20.0, 0.3, t));
+  vec3 film = 0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + n.x * 0.3 - n.y * 0.22 + t * 0.16 + rim * 0.8));
+  return pGlow(c + film * pow(rim, 2.1) * 1.05);
+}
+vec3 pEdge(float a) {
+  vec3 low = mix(vec3(0.21, 0.89, 1.0), vec3(0.54, 0.30, 1.0), smoothstep(0.0, 0.35, a));
+  vec3 high = mix(vec3(1.0, 0.31, 0.66), vec3(1.0, 0.70, 0.36), smoothstep(0.65, 1.0, a));
+  return mix(low, high, smoothstep(0.35, 0.65, a));
+}
+
+//# dragonfire
+vec3 pSkin(vec2 n, float z, float t) {
+  vec2 q = n * (1.0 + 0.6 * (1.0 - z));
+  vec2 flow = vec2(q.x, q.y - t * 0.10);
+  vec2 warp = vec2(pCloud(flow * 2.0 + 3.0), pCloud(flow * 2.0 + 11.0)) - 0.5;
+  vec2 piece = pPieces(flow * 2.1 + warp * 0.9);
+  float beat = 0.75 + 0.25 * sin(t * 2.2 + piece.y * 6.283);
+  float heat = pCloud(q * 2.2 + vec2(warp.x, -t * 0.55));
+  float crack = 1.0 - smoothstep(0.0, 0.10, piece.x);
+  float halo = 1.0 - smoothstep(0.0, 0.42, piece.x);
+  vec3 rock = mix(vec3(0.05, 0.012, 0.02), vec3(0.20, 0.05, 0.045), pCloud(flow * 7.0) * (0.5 + 0.5 * n.y));
+  vec3 c = rock;
+  c += vec3(1.0, 0.13, 0.02) * halo * halo * 1.1 * beat;
+  c += mix(vec3(1.0, 0.36, 0.03), vec3(1.0, 0.90, 0.42), smoothstep(0.35, 0.75, heat)) * crack * 2.2 * beat;
+  // Flames climb from the skirt.
+  float flame = smoothstep(0.0, 0.5, heat * 1.15 - (q.y + 0.62) * 1.1);
+  c += mix(vec3(1.0, 0.13, 0.01), vec3(1.0, 0.62, 0.12), flame * flame) * flame * 1.25;
+  c += vec3(1.0, 0.62, 0.28) * pow(1.0 - z, 2.4) * 0.8;
+  c += vec3(1.0, 0.85, 0.7) * pow(max(0.0, dot(vec3(n, z), vec3(0.496, 0.615, 0.615))), 38.0) * 0.55;
+  return pGlow(c);
+}
+vec3 pEdge(float a) { return mix(vec3(1.0, 0.27, 0.05), vec3(1.0, 0.90, 0.45), a); }
+
+//# koi
+// One fish. `way` is where it is heading, and w is how much of the fish covers this point.
+vec4 pKoi(vec2 p, vec2 way, float wag, float seed) {
+  vec2 l = vec2(dot(p, way), dot(p, vec2(-way.y, way.x))) / 0.30;
+  float back = max(0.0, 0.7 - l.x);
+  l.y += wag * back * back * 0.10;
+  float body = 0.31 * sqrt(max(0.0, 1.0 - l.x * l.x)) * (1.0 + 0.28 * l.x) - abs(l.y);
+  float tail = min(0.42 * (-0.72 - l.x) + 0.05, l.x + 1.62) - abs(l.y);
+  float fins = 0.17 - length(vec2((l.x - 0.28) * 0.9 + abs(l.y) * 0.75 - 0.18, abs(l.y) - 0.36));
+  float solid = smoothstep(-0.03, 0.05, body);
+  float thin = max(smoothstep(-0.03, 0.05, tail), smoothstep(-0.03, 0.05, fins));
+  float spots = smoothstep(0.50, 0.58, pNoise(l * vec2(2.3, 2.0) + seed));
+  vec3 skin = mix(vec3(1.0, 0.97, 0.92), mix(vec3(1.0, 0.30, 0.07), vec3(1.0, 0.62, 0.10), step(8.0, seed)), spots);
+  skin *= 0.80 + 0.30 * smoothstep(0.0, 0.3, body);
+  float eye = 1.0 - smoothstep(0.05, 0.08, length(vec2(l.x - 0.68, abs(l.y) - 0.15)));
+  skin = mix(skin, vec3(0.05, 0.03, 0.10), eye);
+  vec3 color = mix(vec3(1.0, 0.70, 0.52), skin, solid);
+  return vec4(color, max(solid, thin * 0.75));
+}
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 ripple = vec2(sin(n.y * 9.0 + t * 1.7), cos(n.x * 8.0 - t * 1.4)) * 0.018;
+  vec2 q = n * (1.0 + 0.45 * rim) + ripple;
+  vec3 c = mix(vec3(0.01, 0.13, 0.30), vec3(0.03, 0.50, 0.58), smoothstep(-0.9, 1.0, q.y + 0.3 * pCloud(q * 2.0 + t * 0.1)));
+  // Light from the waves, on the bottom of the pond.
+  vec2 warp = vec2(pNoise(q * 3.0 + t * 0.35), pNoise(q * 3.0 + 9.0 - t * 0.3));
+  float net = pPieces(q * 2.6 + warp * 0.8 + 4.0).x;
+  c += vec3(0.30, 0.85, 0.80) * pow(1.0 - smoothstep(0.0, 0.34, net), 3.0) * 0.55;
+  for (int i = 0; i < 3; i++) {
+    float k = float(i);
+    float a = t * (0.62 - k * 0.07) + k * 2.2;
+    vec2 at = vec2(cos(a) * (0.62 - k * 0.06), sin(a) * 0.50 + 0.05 + k * 0.03);
+    vec2 way = normalize(vec2(-sin(a) * 0.62, cos(a) * 0.50));
+    float wag = sin(t * 6.5 + k * 2.0);
+    float shade = pKoi(q - at + vec2(-0.05, 0.09), way, wag, k * 5.0).w;
+    c *= 1.0 - 0.5 * shade;
+    vec4 fish = pKoi(q - at, way, wag, k * 5.0);
+    c = mix(c, fish.xyz, fish.w);
+  }
+  c += vec3(0.75, 1.0, 0.98) * pow(rim, 2.2) * 0.6;
+  c += vec3(1.0, 1.0, 1.0) * pow(max(0.0, dot(vec3(n + ripple * 2.0, z), vec3(0.496, 0.615, 0.615))), 60.0) * 0.8;
+  return c;
+}
+vec3 pEdge(float a) { return mix(vec3(0.35, 0.95, 0.92), vec3(1.0, 0.95, 0.85), a); }
+
+//# kintsugi
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 q = n * (1.0 + 0.4 * rim);
+  vec3 c = mix(vec3(0.66, 0.74, 0.86), vec3(0.99, 0.985, 0.95), smoothstep(0.0, 0.75, z + 0.22 * n.y + 0.12 * n.x));
+  // Waves painted in blue under the glaze.
+  vec4 wave = pScales(q * vec2(3.4, 4.2) + vec2(0.3, 0.5));
+  float ring = smoothstep(0.15, 0.55, sin(wave.x * 17.0 + 0.6)) * smoothstep(0.05, 0.25, wave.x);
+  float paint = 1.0 - smoothstep(-0.42, 0.02, q.y + 0.14 * sin(q.x * 3.0) + (wave.z * 0.02));
+  float sky = smoothstep(0.42, 0.72, q.y + 0.1 * sin(q.x * 4.0 + 1.0));
+  c = mix(c, vec3(0.10, 0.24, 0.62), ring * max(paint, sky * 0.55) * 0.85);
+  // Gold holds the pieces together, and light runs along it.
+  vec2 warp = vec2(pNoise(q * 3.0), pNoise(q * 3.0 + 8.0)) - 0.5;
+  vec2 piece = pPieces(q * 1.55 + warp * 0.35 + vec2(2.35, 5.2));
+  float seam = 1.0 - smoothstep(0.045, 0.075, piece.x + 0.02 * pNoise(q * 14.0));
+  float run = pow(0.5 + 0.5 * sin(q.x * 2.6 + q.y * 3.4 - t * 1.9), 5.0);
+  vec3 gold = mix(vec3(0.80, 0.47, 0.07), vec3(1.0, 0.80, 0.30), pNoise(q * 9.0));
+  gold = mix(gold, vec3(1.0, 0.98, 0.78), run);
+  c *= 1.0 - 0.30 * (1.0 - smoothstep(0.05, 0.16, piece.x));
+  c = mix(c, gold, seam);
+  c += vec3(1.0, 0.75, 0.25) * run * (1.0 - smoothstep(0.0, 0.22, piece.x)) * 0.35;
+  c += vec3(1.0, 1.0, 1.0) * pow(max(0.0, dot(vec3(n, z), vec3(0.496, 0.615, 0.615))), 50.0) * 0.8;
+  return c;
+}
+vec3 pEdge(float a) { return mix(vec3(0.86, 0.55, 0.12), vec3(1.0, 0.95, 0.66), a); }
+
+//# aurora
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 q = n * (1.0 + 0.5 * rim);
+  vec3 c = mix(vec3(0.02, 0.10, 0.20), vec3(0.015, 0.012, 0.09), smoothstep(-0.6, 0.9, q.y));
+  c += vec3(0.9, 0.95, 1.0) * (pStars(q * 6.0 + 4.0, 0.34, t) + 0.6 * pStars(q * 10.0 + 9.0, 0.3, t)) * 0.9;
+  for (int i = 0; i < 3; i++) {
+    float k = float(i);
+    float x = q.x * (1.3 + k * 0.35) + k * 1.7;
+    float foot = -0.42 + k * 0.22 + 0.17 * sin(x * 2.3 + t * (0.5 + k * 0.13)) + 0.10 * sin(x * 5.1 - t * 0.7);
+    float h = q.y - foot;
+    float rays = 0.35 + 0.95 * pNoise(vec2(x * 9.0 + sin(t * 0.5 + x * 2.0), t * 0.7 + k * 5.0));
+    float light = smoothstep(0.0, 0.15, h) * exp(-max(0.0, h) * 2.7) * rays;
+    vec3 tint = mix(vec3(0.10, 1.0, 0.55), vec3(0.62, 0.20, 1.0), smoothstep(0.05, 0.75, h));
+    if (i == 1) { tint = mix(vec3(0.10, 0.95, 0.95), vec3(1.0, 0.25, 0.70), smoothstep(0.1, 0.8, h)); }
+    c += tint * light * 1.05;
+  }
+  // Snowy peaks along the bottom.
+  float ridge = -0.62 + 0.24 * abs(sin(q.x * 3.6 + 0.8)) + 0.08 * pNoise(vec2(q.x * 11.0, 2.0));
+  float peak = 1.0 - smoothstep(-0.02, 0.02, q.y - ridge);
+  float snow = smoothstep(-0.13, -0.02, q.y - ridge + 0.10 * pNoise(q * vec2(16.0, 6.0)));
+  c = pGlow(c);
+  c = mix(c, mix(vec3(0.05, 0.13, 0.28), vec3(0.80, 0.97, 1.0), snow), peak);
+  c += vec3(0.55, 1.0, 0.88) * pow(rim, 2.3) * 0.75;
+  c += vec3(1.0, 1.0, 1.0) * pow(max(0.0, dot(vec3(n, z), vec3(0.496, 0.615, 0.615))), 45.0) * 0.6;
+  return c;
+}
+vec3 pEdge(float a) { return mix(vec3(0.24, 1.0, 0.66), vec3(0.72, 0.42, 1.0), a); }
+
+//# tempest
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 q = n * (1.0 + 0.55 * rim);
+  float drift = pCloud(q * 1.6 + vec2(t * 0.22, 1.0));
+  float cloud = pCloud(q * 2.1 + vec2(t * 0.34, 0.0) + drift * 1.7);
+  vec3 c = mix(vec3(0.015, 0.02, 0.13), vec3(0.20, 0.32, 0.95), pow(cloud, 1.8) * (0.75 + 0.45 * q.y));
+  float lit = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float k = float(i);
+    float pace = t / (1.15 + k * 0.5) + k * 0.47;
+    float strike = floor(pace);
+    float age = pace - strike;
+    float force = exp(-age * 5.0) * (0.72 + 0.28 * cos(age * 60.0));
+    float foot = (pHash(vec2(strike, 3.0 + k)) - 0.5) * 1.3;
+    float path = foot + (pNoise(vec2(q.y * 3.2, strike * 3.7 + k * 9.0)) - 0.5) * 0.75 + (pNoise(vec2(q.y * 11.0, strike + 30.0)) - 0.5) * 0.17;
+    float d = abs(q.x - path);
+    float twig = abs(q.x - path - (0.35 - q.y) * (pHash(vec2(strike, 9.0)) - 0.5) * 1.5 - 0.05 * sin(q.y * 23.0));
+    c += vec3(0.62, 0.80, 1.0) * (0.034 / (d + 0.012)) * force * 1.7;
+    c += vec3(0.70, 0.62, 1.0) * (0.016 / (twig + 0.014)) * force * step(q.y, 0.35);
+    lit += force;
+  }
+  c += vec3(0.30, 0.36, 1.0) * lit * pow(cloud, 2.0) * 0.95;
+  // Rain.
+  vec2 fall = vec2(q.x * 15.0 + q.y * 3.0, q.y * 1.7 + t * 3.4);
+  float drop = step(0.80, pHash(floor(fall))) * smoothstep(0.35, 0.5, fract(fall.x)) * (1.0 - smoothstep(0.5, 0.65, fract(fall.x)));
+  c += vec3(0.45, 0.65, 1.0) * drop * 0.24;
+  c += vec3(0.35, 0.62, 1.0) * pow(rim, 2.1) * (0.8 + lit * 0.8);
+  c += vec3(0.9, 0.95, 1.0) * pow(max(0.0, dot(vec3(n, z), vec3(0.496, 0.615, 0.615))), 42.0) * 0.6;
+  return pGlow(c);
+}
+vec3 pEdge(float a) { return mix(vec3(0.28, 0.45, 1.0), vec3(0.90, 0.97, 1.0), a * a); }
+
+//# leviathan
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 q = n * (1.0 + 0.75 * rim);
+  vec4 s = pScales(q * vec2(3.1, 3.9) + vec2(0.25, 0.35));
+  float seed = pHash(s.yz + 0.5);
+  float sweep = sin(s.y * 0.85 + s.z * 0.75 - t * 1.7);
+  float hue = 0.5 + 0.5 * sin(s.y * 0.55 - s.z * 0.8 + t * 0.6 + seed * 1.2);
+  vec3 plate = mix(vec3(0.01, 0.42, 0.46), vec3(0.05, 0.68, 0.36), hue);
+  plate = mix(plate, vec3(0.32, 0.20, 0.80), smoothstep(0.72, 1.0, 0.5 + 0.5 * sin(s.y * 1.3 + s.z * 0.4 - t * 0.5)) * 0.8);
+  float bright = 0.32 + 0.75 * smoothstep(-0.9, 0.35, -s.w) * (1.0 - s.x * 0.35);
+  vec3 c = plate * bright * (0.8 + 0.4 * seed);
+  // A wave of gold light passes over the scales.
+  c += vec3(1.0, 0.78, 0.28) * pow(max(0.0, sweep), 7.0) * (0.35 + 0.65 * smoothstep(0.35, 0.95, s.x)) * 1.05;
+  float lip = smoothstep(0.80, 0.90, s.x) * (1.0 - smoothstep(0.93, 1.0, s.x));
+  c += mix(vec3(0.45, 1.0, 0.85), vec3(1.0, 0.86, 0.45), hue) * lip * 0.75;
+  c *= 1.0 - 0.75 * smoothstep(0.94, 1.0, s.x);
+  c += vec3(0.25, 1.0, 0.80) * pow(rim, 2.0) * 0.6;
+  c += vec3(1.0, 1.0, 0.9) * pow(max(0.0, dot(vec3(n, z), vec3(0.496, 0.615, 0.615))), 26.0) * 0.55;
+  return c;
+}
+vec3 pEdge(float a) { return mix(vec3(0.10, 0.85, 0.66), vec3(1.0, 0.86, 0.42), a); }
+
+//# eclipse
+vec3 pSkin(vec2 n, float z, float t) {
+  float rim = 1.0 - z;
+  vec2 e = n * (1.0 + 0.25 * rim) - vec2(0.21, -0.09);
+  float far = max(0.001, length(e));
+  vec2 way = e / far;
+  float out1 = far - 0.40;
+  float rays = pCloud(way * 2.6 + vec2(t * 0.10, -t * 0.07));
+  float fine = pNoise(way * 9.0 + vec2(-t * 0.22, t * 0.16));
+  float corona = exp(-max(0.0, out1) * (8.6 - 7.0 * rays)) * (0.25 + 1.25 * fine * fine);
+  float mist = pCloud(n * 2.0 + vec2(t * 0.05, -t * 0.06));
+  vec3 c = vec3(0.035, 0.002, 0.03) + vec3(0.42, 0.01, 0.12) * pow(mist, 3.2);
+  c += vec3(1.0, 0.9, 0.85) * pStars(n * 6.0 + 2.0, 0.3, t) * 0.7;
+  c += mix(vec3(1.0, 0.20, 0.02), vec3(1.0, 0.88, 0.48), smoothstep(0.1, 0.9, corona)) * corona * 2.6;
+  c += vec3(1.0, 0.95, 0.85) * exp(-abs(out1) * 48.0) * 1.8;
+  // The bright bead that travels around the edge.
+  vec2 bead = vec2(cos(t * 0.8), sin(t * 0.8)) * 0.40;
+  float gap = length(e - bead);
+  c += vec3(1.0, 0.92, 0.75) * (0.030 / (gap + 0.02)) * (0.8 + 0.2 * sin(t * 9.0));
+  c *= mix(0.02, 1.0, smoothstep(-0.03, 0.005, out1));
+  c += vec3(1.0, 0.42, 0.08) * pow(rim, 2.4) * 0.8;
+  return pGlow(c);
+}
+vec3 pEdge(float a) { return mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.95, 0.70), a); }
+
+//# bell
+// The picture says what is where: red is the inside, green the bright line around it, blue the dark ink.
+void main() {
+  vec4 part = texture2D(u_texture, v_tex_coord);
+  vec2 p = v_tex_coord * 64.0 - vec2(32.0, 36.0);
+  vec2 n = (p - vec2(0.0, 1.5)) / vec2(20.5, 18.0);
+  float z = sqrt(max(0.0, 1.0 - dot(n, n)));
+  vec3 c = pSkin(n, z, p_time);
+  float slide = 0.5 + 0.5 * sin(p.x * 0.10 - p.y * 0.08 + p_time * 1.5);
+  vec3 edge = pEdge(slide);
+  // Light gathers in the skirt.
+  c += edge * (1.0 - smoothstep(-13.0, -3.0, p.y)) * p_skirt;
+  // `p_power` is 1 while swimming, more right after a pulse, and less after a crash.
+  c = mix(c, vec3(1.0, 1.0, 1.0), max(0.0, p_power - 1.0) * 0.28);
+  float gray = dot(c, vec3(0.3, 0.6, 0.1));
+  float alive = min(1.0, p_power);
+  c = mix(vec3(gray, gray, gray) * 0.8 + vec3(0.02, 0.01, 0.05), c, alive);
+  edge = mix(vec3(0.42, 0.38, 0.55), edge * (0.9 + 0.5 * max(0.0, p_power - 1.0)), alive);
+  float cover = min(1.0, part.x + part.y + part.z);
+  vec3 color = min(c, vec3(1.0, 1.0, 1.0)) * part.x + min(edge, vec3(1.0, 1.0, 1.0)) * part.y + vec3(0.047, 0.012, 0.133) * part.z;
+  gl_FragColor = vec4(min(color, vec3(cover, cover, cover)), cover);
+}

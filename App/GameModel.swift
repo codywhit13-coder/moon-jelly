@@ -35,11 +35,16 @@ final class GameModel {
     @ObservationIgnored var goHome: () -> Void = {}
 
     private let bestScores = BestScoreStore()
-    private let settings = PlayerSettings()
+    private let settings: PlayerSettings
+    /// The skins that will be sold can only be tried in test versions. Set in `Support/Skins.xcconfig`.
+    let showsPaidSkins: Bool
 
     init() {
         let best = BestScoreStore().best
-        let settings = PlayerSettings()
+        let paidSkins = (Bundle.main.object(forInfoDictionaryKey: "PaidSkins") as? String).flatMap(PaidSkins.init)
+        let settings = PlayerSettings(paidSkins: paidSkins ?? .off)
+        self.settings = settings
+        showsPaidSkins = paidSkins == .test
         self.best = best
         color = settings.color(best: best)
         reef = settings.reef

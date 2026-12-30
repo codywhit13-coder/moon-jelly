@@ -28,7 +28,31 @@ final class PlayerSettingsTests: XCTestCase {
     }
 
     func testEveryRankUnlocksItsOwnColor() {
-        XCTAssertEqual(Rank.allCases.map(\.color), JellyColor.allCases)
+        XCTAssertEqual(Rank.allCases.map(\.color), JellyColor.allCases.filter { !$0.isForSale })
+        XCTAssertEqual(JellyColor.allCases.filter(\.isPremium).count, 8)
+        XCTAssertEqual(JellyColor.allCases.filter(\.isForSale), [.midnight, .dragonfire, .koi, .kintsugi, .aurora])
+        XCTAssertFalse(JellyColor.pearl.isPremium)
+        XCTAssertTrue(JellyColor.tempest.isPremium)
+    }
+
+    func testPaidSkinsCannotBeWornUntilTheyAreTestedOrSold() {
+        let testing = PlayerSettings(defaults: defaults, paidSkins: .test)
+        testing.choose(.koi, best: 0)
+        XCTAssertEqual(testing.color(best: 0), .koi)
+
+        // No score unlocks one, and turning the test off takes it back.
+        let settings = PlayerSettings(defaults: defaults)
+        XCTAssertFalse(settings.isUnlocked(.koi, best: 5_000))
+        XCTAssertEqual(settings.color(best: 10), .blue)
+    }
+
+    func testPremiumSkinsAreNeverLent() {
+        let settings = PlayerSettings(defaults: defaults)
+        for color in [JellyColor.eclipse, .koi] {
+            settings.startTrial(of: color)
+            XCTAssertFalse(settings.isUnlocked(color, best: 0))
+        }
+        XCTAssertTrue(settings.isUnlocked(.eclipse, best: 200))
     }
 
     func testColorFollowsTheNewestRankUntilThePlayerChooses() {
@@ -36,7 +60,8 @@ final class PlayerSettingsTests: XCTestCase {
         XCTAssertEqual(settings.color(best: 0), .turquoise)
         XCTAssertEqual(settings.color(best: 9), .turquoise)
         XCTAssertEqual(settings.color(best: 10), .blue)
-        XCTAssertEqual(settings.color(best: 200), .pearl)
+        XCTAssertEqual(settings.color(best: 100), .pearl)
+        XCTAssertEqual(settings.color(best: 200), .eclipse)
 
         settings.choose(.turquoise, best: 30)
         XCTAssertEqual(settings.color(best: 30), .turquoise)
@@ -45,13 +70,13 @@ final class PlayerSettingsTests: XCTestCase {
         // Going back to the newest color follows new ranks again.
         settings.choose(.violet, best: 60)
         XCTAssertEqual(settings.color(best: 60), .violet)
-        XCTAssertEqual(settings.color(best: 100), .pink)
+        XCTAssertEqual(settings.color(best: 75), .pink)
     }
 
     func testLockedColorsCannotBeWorn() {
         let settings = PlayerSettings(defaults: defaults)
-        settings.choose(.pearl, best: 199)
-        XCTAssertEqual(settings.color(best: 199), .pink)
+        settings.choose(.pearl, best: 99)
+        XCTAssertEqual(settings.color(best: 99), .pink)
 
         // Even if the saved data was changed.
         defaults.set("pearl", forKey: "jellyColor")
@@ -80,7 +105,7 @@ final class PlayerSettingsTests: XCTestCase {
         XCTAssertFalse(settings.isUnlocked(.pearl, best: 12, at: start))
         XCTAssertTrue(settings.isUnlocked(.pink, best: 12, at: start))
         // Earning the color keeps it.
-        XCTAssertTrue(settings.isUnlocked(.pink, best: 100, at: start + 99_999_999))
+        XCTAssertTrue(settings.isUnlocked(.pink, best: 75, at: start + 99_999_999))
     }
 
     func testReefStylesAreKeptOnceUnlocked() {

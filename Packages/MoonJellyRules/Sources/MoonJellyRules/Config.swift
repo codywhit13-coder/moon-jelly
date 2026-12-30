@@ -50,8 +50,10 @@ public enum Config {
     public static let closeGapPoints = 2
     public static let closeDistance = 9.0
 
-    // Ranks, from Drifter to Moon
-    public static let rankScores = [0, 10, 25, 50, 100, 200]
+    // Ranks, from Drifter to Eclipse
+    public static let rankScores = [0, 10, 25, 50, 75, 100, 125, 150, 200]
+    /// Where each new place in the background begins. Only for looks.
+    public static let placeScores = [0, 10, 25, 50]
 
     // Restart
     /// Ignores taps for this long after a crash, so a panic tap does not skip the result.

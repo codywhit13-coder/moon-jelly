@@ -16,6 +16,7 @@ final class Scenery: SKNode {
     private let walls = [SKSpriteNode(), SKSpriteNode()]
     /// Plain color past the walls, for unusually wide windows.
     private let deepWalls = [SKSpriteNode(), SKSpriteNode()]
+    private let living = LivingReef()
 
     override init() {
         super.init()
@@ -52,8 +53,7 @@ final class Scenery: SKNode {
             addChild(bubble)
         }
         for strip in [far, mid, surface, sand] { addChild(strip) }
-        far.position.y = 26
-        mid.position.y = 14
+        addChild(living)
         surface.position.y = Config.playHeight - 12
         sand.position.y = Config.floorHeight + 2.5 - Art.sandDepth
     }
@@ -65,6 +65,7 @@ final class Scenery: SKNode {
 
     /// Fits everything to the screen, with some extra for when it shakes.
     func layOut(sideMargin: Double, verticalMargin: Double) {
+        living.bottom = -verticalMargin
         let top = Config.playHeight + verticalMargin + 12
         let skyBottom = Art.waterBottom + Art.waterHeight - 1
         sky.position = CGPoint(x: 0, y: skyBottom)
@@ -79,6 +80,7 @@ final class Scenery: SKNode {
     }
 
     func drawPictures(of reef: ReefStyle, scale: Double) {
+        living.drawPictures(of: reef, scale: scale)
         let plain = Palette.plain(reef)
         sky.color = plain.sky
         deepSand.color = plain.deepSand
@@ -96,9 +98,25 @@ final class Scenery: SKNode {
         for node in walls { node.texture = wall }
     }
 
+    // MARK: The living background
+
+    /// The name of a new place, while it is shown.
+    var sign: (name: String, alpha: Double)? { living.sign }
+
+    func restart(isNewRun: Bool) { living.restart(isNewRun: isNewRun) }
+    func startle() { living.startle() }
+
+    func advance(by passed: Double, moment: LivingReef.Moment) {
+        living.advance(by: passed, moment: moment)
+    }
+
     /// `distance` is how far the rocks have moved in total. With `isCalm`, only the sea floor moves.
     func update(distance: Double, time: Double, isCalm: Bool) {
         sand.scroll(to: distance)
+        living.update(distance: isCalm ? 0 : distance, time: isCalm ? 3 : time, isCalm: isCalm)
+        // Near things move more than far ones as the jelly swims up and down.
+        far.position.y = 24 + living.tilt * LivingReef.farTilt
+        mid.position.y = 8 + living.tilt * LivingReef.nearTilt
         for bubble in bubbles { bubble.isHidden = isCalm }
         guard !isCalm else { return }
         far.scroll(to: distance * Juice.farSpeed)
@@ -117,7 +135,7 @@ final class Scenery: SKNode {
 }
 
 /// Scenery that repeats sideways without end.
-private final class Strip: SKNode {
+final class Strip: SKNode {
     private let copies = [SKSpriteNode(), SKSpriteNode()]
 
     init(z: CGFloat) {
@@ -137,7 +155,10 @@ private final class Strip: SKNode {
     }
 
     func show(_ name: String, reef: ReefStyle, height: Double, scale: Double) {
-        let picture = Art.texture(name, reef: reef, width: Art.tileWidth, height: height, scale: scale)
+        show(Art.texture(name, reef: reef, width: Art.tileWidth, height: height, scale: scale), height: height)
+    }
+
+    func show(_ picture: SKTexture?, height: Double) {
         for copy in copies {
             copy.texture = picture
             copy.size = CGSize(width: Art.tileWidth, height: height)

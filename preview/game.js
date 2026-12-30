@@ -1,5 +1,5 @@
 // Draws the game with the pictures in assets/. App/GameScene.swift does the same on the phone. y points up.
-const Ranks = ["Drifter", "Ripple", "Current", "Tide", "Undertow", "Moon"].map((name, i) => ({ name, id: name.toLowerCase(), score: Config.rankScores[i], color: ["turquoise", "blue", "lime", "violet", "pink", "pearl"][i] }));
+const Ranks = ["Drifter", "Ripple", "Current", "Tide", "Undertow", "Moon", "Tempest", "Leviathan", "Eclipse"].map((name, i) => ({ name, id: name.toLowerCase(), score: Config.rankScores[i], color: ["turquoise", "blue", "lime", "violet", "pink", "pearl", "tempest", "leviathan", "eclipse"][i] }));
 const rankFor = score => Ranks.findLast(rank => score >= rank.score);
 const nextRank = score => Ranks.find(rank => rank.score > score);
 
@@ -25,14 +25,18 @@ const game = new Game();
 let best = Number(storage?.getItem("bestScore")) || 0, color = storage?.getItem("jellyColor") || rankFor(best).color;
 let isNewBest = false, newRank = null, sheet = null, shownScreen = "";
 let distance = 0, seconds = 0, sincePulse = 9, sinceCrash = 9, sincePoint = 9, tilt = 0, freeze = 0, fall = 0;
-let particles = [], popups = [];
+let particles = [], popups = [], wasOver = false;
 let leftover = 0, lastTime = null, paused = false, screenSize = { width: 440, height: 956 };
 
+// index.html?skin=koi wears a premium skin at once.
+if (Premium.LOOKS[new URLSearchParams(location.search).get("skin")]) color = new URLSearchParams(location.search).get("skin");
+const premiumSkin = () => Premium.LOOKS[color] ? color : null;
+document.getElementById("controls").hidden = new URLSearchParams(location.search).has("plain");
 const images = {};
 let title = null;
 function loadImages() {
   const names = ["backgrounds/water", "backgrounds/far", "backgrounds/mid", "backgrounds/surface", "backgrounds/sand", "backgrounds/wall", "sprites/impact", "sprites/jelly-crashed", "sprites/bubble", "sprites/puff", "sprites/spark", "sprites/shard"];
-  for (let i = 1; i <= 3; i++) names.push(`sprites/rock-lower-${i}`, `sprites/rock-upper-${i}`, ...Ranks.map(rank => `sprites/jelly-${rank.color}-${i}`));
+  for (let i = 1; i <= 3; i++) names.push(`sprites/rock-lower-${i}`, `sprites/rock-upper-${i}`, ...Ranks.filter(rank => !Premium.LOOKS[rank.color]).map(rank => `sprites/jelly-${rank.color}-${i}`));
   const styled = names.filter(name => /back|rock/.test(name)).flatMap(name => ["moonlight", "kelp", "candy"].map(style => `${name}-${style}.webp`));
   return Promise.all([...names.map(name => `${name}.png`), ...styled].map(async name => { const image = new Image(); image.src = `/assets/${name}`; await image.decode(); images[name.split("/")[1].split(".")[0]] = image; }));
 }
@@ -44,16 +48,19 @@ const reefImage = name => images[looks.reef === "sunset" ? name : `${name}-${loo
 function input() {
   if (sheet || looks.ad) return;
   if (paused) { paused = false; leftover = 0; }
-  const couldPlay = game.phase !== "over" || game.canRestart;
+  const couldPlay = game.phase !== "over" || game.canRestart, isStart = game.phase !== "running";
   game.pulse();
   if (!couldPlay) return;
   sincePulse = 0; sinceCrash = 9; fall = 0;
+  if (isStart && game.score === 0 && wasOver) Living.restart(true);
+  wasOver = false; Living.startle();
   if (calmQuery.matches) return;
+  if (premiumSkin()) return Premium.pulse(Config.jellyX, jellyY(), color);
   for (let i = 0; i < 2; i++) emit("puff", { x: random(-9, 5), y: -15, vx: random(-90, -40), vy: random(-90, -40), size: random(9, 13), life: 0.42, grow: 0.7 });
   for (let i = 0; i < 3; i++) emit("bubble", { x: random(-8, 8), y: -18, vx: random(-85, -45), vy: random(-40, 30), size: random(4, 8), life: 0.8, lift: 90 });
 }
 function pause() { if (game.phase === "running") paused = true; }
-function goHome() { if (game.phase === "running") finish(); updateColor(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; particles = []; popups = []; }
+function goHome() { if (game.phase === "running") finish(); updateColor(); game.reset(); paused = false; sincePulse = 9; sinceCrash = 9; fall = 0; tilt = 0; particles = []; popups = []; Premium.clear(); Living.restart(false); wasOver = false; }
 function finish() {
   const oldRank = rankFor(best);
   isNewBest = game.score > best;
@@ -80,7 +87,7 @@ function respond(event) {
   if (!event) return;
   const calm = calmQuery.matches;
   if (event === "crash") {
-    finish(); sinceCrash = 0; popups = [];
+    finish(); sinceCrash = 0; popups = []; wasOver = true;
     if (calm) return;
     freeze = Juice.hitStop;
     burst("shard", 9, 190, () => ({ size: random(7, 13), life: 0.6, lift: -520, spin: random(-9, 9) }));
@@ -103,12 +110,15 @@ function step(passed) {
   particles = particles.filter(item => item.age < item.life);
   popups.forEach(item => { item.age += passed; }); popups = popups.filter(item => item.age < 0.75);
 
+  if (premiumSkin() && !calm) Premium.move(passed, Config.jellyX, jellyY(), game.phase === "ready" ? 26 : game.phase === "over" ? 0 : game.reef.speed, color, game.phase === "over");
+
   leftover += passed;
   while (leftover >= Config.timestep) {
     if (game.phase === "running") distance += game.reef.speed * Config.timestep;
     respond(game.step()); leftover -= Config.timestep;
     if (freeze > 0) { leftover = 0; break; }
   }
+  Living.update(passed, { score: game.score, isRunning: game.phase === "running", jellyY: jellyY(), speed: calm || game.phase === "over" ? 0 : game.phase === "ready" ? 26 : game.reef.speed });
   // Nose up at once after a pulse, then a slow lean into the dive.
   const speed = game.jelly.velocity / Config.maxFallSpeed, isOver = game.phase === "over";
   const target = isOver ? 1.15 : game.phase === "ready" ? 0.1 : speed > 0 ? speed * Juice.riseTilt : -Math.pow(-speed, 1.3) * Juice.diveTilt;
@@ -121,7 +131,7 @@ function frame(time) {
   const passed = lastTime === null ? 0 : Math.min(Math.max((time - lastTime) / 1000, 0), Config.maxFrameTime);
   lastTime = time;
   if (!paused) { if (freeze > 0) freeze -= passed; else step(passed); }
-  draw(); showMenu();
+  draw(); showMenu(); drawWearer();
   requestAnimationFrame(frame);
 }
 
@@ -186,9 +196,8 @@ function draw() {
 
   const blend = game.phase === "running" ? leftover / Config.timestep : 1;
   const behind = game.reef.speed * Config.timestep * (1 - blend), scrolled = Math.max(0, distance - behind), scenery = calm ? 0 : scrolled;
-  place(reefImage("water"), 0, SKY_BOTTOM, Config.playWidth, SKY_HEIGHT);
-  placeTiles(reefImage("far"), scenery * Juice.farSpeed, 26, 250);
-  placeTiles(reefImage("mid"), scenery * Juice.midSpeed, 14, 210);
+  const living = { time: calm ? 3 : seconds, distance: scenery, reef: looks.reef, pixels, calm, floor: Config.floorHeight, bottom: -above };
+  Living.drawBack(context, { ...living, show: (name, moved, y, tall, style) => { const image = style ? images[`${name}-${style}`] : reefImage(name); name === "water" ? place(image, 0, SKY_BOTTOM, Config.playWidth, SKY_HEIGHT) : placeTiles(image, moved, y, tall); } });
   if (!calm) for (let i = 0; i < 6; i++) {
     const rise = (seconds * (16 + i * 4) + i * 97) % 600, x = ((i * 83 - scrolled * 0.35) % 380 + 380) % 380 - 10 + Math.sin(seconds + i) * 4;
     context.globalAlpha = 0.6; centered(images.bubble, x, rise, 5 + i % 3 * 3);
@@ -203,6 +212,7 @@ function draw() {
   }
   placeTiles(reefImage("sand"), scrolled, Config.floorHeight + 2.5 - 150, 150);
 
+  Living.drawFront(context, living);
   const back = particles.filter(item => item.name !== "shard" && item.name !== "spark"), front = particles.filter(item => !back.includes(item));
   const drawParticles = list => { for (const item of list) { const t = item.age / item.life; context.globalAlpha = Math.min(1, (1 - t) * 2); centered(images[item.name], item.x, item.y, item.size * (1 + item.grow * t) * (item.name === "spark" ? Math.sin(Math.PI * Math.min(1, t + 0.25)) : 1), item.turn); } context.globalAlpha = 1; };
   drawParticles(back);
@@ -222,6 +232,8 @@ function draw() {
     outlined(String(game.score), Config.playWidth / 2, Config.playHeight - 40, 50 * pop);
     const next = nextRank(game.score);
     if (next && !paused) outlined(`${next.name} at ${next.score}`, Config.playWidth / 2, Config.playHeight - 78, 17, "#ffd9a3", 5);
+    const sign = Living.sign();
+    if (sign) { context.globalAlpha = sign.alpha; outlined(sign.name, Config.playWidth / 2, Config.playHeight - 112, 25, "#8ff5df", 6); context.globalAlpha = 1; }
   }
   for (const item of popups) {
     context.globalAlpha = Math.min(1, (0.75 - item.age) / 0.25);
@@ -238,8 +250,10 @@ function drawJelly(y, calm) {
   const bob = calm ? 0 : game.phase === "ready" ? 5 * Math.sin(seconds * 3.3) : 0;
   const knock = isOver && freeze <= 0 && !calm ? 12 * (1 - Math.exp(-sinceCrash * 14)) : 0;
   const squash = calm ? 0 : isOver ? -0.2 * Math.exp(-sinceCrash * 12) : Math.exp(-since * 9) * Math.cos(since * 18) * 0.13;
+  Premium.drawTrail(context);
   context.save();
   context.translate(Config.jellyX - knock, y + bob - (isOver ? fall : 0)); context.rotate(calm && !isOver ? 0 : tilt);
+  if (premiumSkin()) { Premium.draw(context, { skin: color, time: calm ? 3 : seconds, velocity, squash, pose: pose && pose - 1, since: calm ? 9 : since, crashed: isOver }); context.restore(); return; }
   // The tentacles trail behind the bell.
   const lines = [-12, -4.6, 4.6, 12].map((root, i) => {
     const points = [[root * (1 - squash), -3]], length = (i % 3 ? 33 : 26) + velocity * 7, time = calm ? 0 : seconds;
@@ -321,4 +335,4 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 window.addEventListener("resize", resize);
 device.addEventListener("change", () => { pause(); resize(); device.blur(); });
 adKind.addEventListener("change", resize);
-Promise.all([loadImages(), gameName(), contestReady, document.fonts.load('40px "Potta One"')]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });
+Promise.all([loadImages(), gameName(), contestReady, document.fonts.load('40px "Potta One"'), Living.load(), Premium.load()]).then(([, name]) => { title = { name, picture: titlePicture(name, 5) }; document.title = `${name} preview`; resize(); requestAnimationFrame(frame); });

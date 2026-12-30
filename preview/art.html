@@ -13,13 +13,17 @@
 <p id="status">Drawing…</p>
 <div id="pictures"></div>
 <script src="art.js"></script>
+<script src="more-art.js"></script>
+<script src="premium.js"></script>
 <script>
 // Draws every picture and saves it in assets/. The preview server only accepts files from this page.
-// art.html?only=webp saves just the files whose names contain "webp".
+// art.html?only=webp saves just the files whose names contain "webp". art.html?more leaves out those from art.js.
 (async () => {
   await document.fonts.load('90px "Potta One"');
-  const only = new URLSearchParams(location.search).get("only") ?? "";
-  const files = allPictures().filter(([name]) => name.includes(only));
+  const search = new URLSearchParams(location.search), only = search.get("only") ?? "", more = morePictures();
+  await Premium.load({ bubble: picture(EFFECT, EFFECT, 6, effects.bubble), ...Object.fromEntries(more.map(([name, image]) => [name.split("/")[1].split(".")[0], image])) });
+  for (const skin in Premium.LOOKS) more.push([`ui/portrait-${skin}.png`, Premium.portrait(skin)]);
+  const files = [...search.has("more") ? [] : allPictures(), ...more].filter(([name]) => name.includes(only));
   let failed = 0;
   await Promise.all(files.map(async ([name, image]) => {
     const data = await new Promise(resolve => image.toBlob(resolve, name.endsWith(".webp") ? "image/webp" : "image/png", 0.92));

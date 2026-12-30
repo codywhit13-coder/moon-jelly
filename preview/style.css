@@ -5,6 +5,7 @@
 body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #240c22; color: #ffe3b8; font: 15px/1.4 "Potta One", sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; }
 header p { margin: 0; }
+header[hidden] { display: none; }
 select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #8d3a63; background: #4d1d47; color: inherit; }
 #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px 12px; }
 #screen { position: relative; overflow: hidden; border-radius: 14px; }

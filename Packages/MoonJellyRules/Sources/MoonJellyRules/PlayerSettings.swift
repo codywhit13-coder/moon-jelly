@@ -10,9 +10,11 @@ public struct PlayerSettings {
     private static let reefKey = "reefStyle"
     private static let ownedReefsKey = "ownedReefStyles"
     private let defaults: UserDefaults
+    private let paidSkins: PaidSkins
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, paidSkins: PaidSkins = .off) {
         self.defaults = defaults
+        self.paidSkins = paidSkins
     }
 
     public var isSoundOn: Bool {
@@ -45,11 +47,13 @@ public struct PlayerSettings {
     }
 
     public func isUnlocked(_ color: JellyColor, best: Int, at now: Date = .now) -> Bool {
-        Rank.allCases.contains { $0.color == color && $0.isEarned(by: best) } || trialEnd(of: color, at: now) != nil
+        guard let rank = color.rank else { return paidSkins == .test }
+        return rank.isEarned(by: best) || trialEnd(of: color, at: now) != nil
     }
 
-    /// Lends a color for a day. Only one color can be tried at a time.
+    /// Lends a color for a day. Only one color can be tried at a time, and premium skins are never lent.
     public func startTrial(of color: JellyColor, at now: Date = .now) {
+        guard !color.isPremium else { return }
         defaults.set(color.rawValue, forKey: Self.trialKey)
         defaults.set(now.timeIntervalSince1970 + Config.colorTrialTime, forKey: Self.trialEndKey)
     }

@@ -25,6 +25,9 @@ final class JellyNode: SKNode {
     private let body = SKSpriteNode()
     private let tentacleEdges = SKShapeNode()
     private let tentacles = SKShapeNode()
+    /// Takes the place of the drawings above while a premium color is worn.
+    private let premium = PremiumJelly()
+    private(set) var premiumLook: PremiumLook?
     private var color = JellyColor.turquoise
     private var scale = 1.0
     private var poses: [SKTexture] = []
@@ -48,6 +51,8 @@ final class JellyNode: SKNode {
             addChild(node)
         }
         addChild(body)
+        premium.isHidden = true
+        addChild(premium)
     }
 
     @available(*, unavailable)
@@ -64,10 +69,18 @@ final class JellyNode: SKNode {
     func wear(_ newColor: JellyColor) {
         guard color != newColor else { return }
         color = newColor
+        premiumLook = PremiumLook(newColor)
         drawPoses()
     }
 
     private func drawPoses() {
+        premium.isHidden = premiumLook == nil
+        for node in [body, tentacles, tentacleEdges] { node.isHidden = premiumLook != nil }
+        if let premiumLook {
+            premium.wear(premiumLook, named: color.rawValue, scale: scale)
+            poses = []
+            return
+        }
         poses = (1...3).map { picture("jelly-\(color.rawValue)-\($0)") }
     }
 
@@ -121,33 +134,48 @@ final class JellyNode: SKNode {
         body.yScale = 1 + squash
 
         let hasCrashed = motion.sinceCrash != nil
+        let since = motion.sinceSqueeze
+        let pose = since < Juice.squeezeTime ? 1 : since < Juice.glideTime ? 2 : 0
+        let time = motion.isCalm ? 0 : motion.time
+        guard premiumLook == nil else {
+            premium.show(
+                lines: Self.tentacles(
+                    lift: motion.lift, time: time, narrowing: 1 - squash, steps: PremiumJelly.armSteps),
+                // Any moment will do for a picture that stands still.
+                pose: hasCrashed ? 0 : pose, squash: squash, time: motion.isCalm ? 3 : motion.time, since: since,
+                hasCrashed: hasCrashed)
+            return
+        }
         if hasCrashed {
             body.texture = crashedPicture
         } else if poses.count == 3 {
-            let since = motion.sinceSqueeze
-            body.texture = poses[since < Juice.squeezeTime ? 1 : since < Juice.glideTime ? 2 : 0]
+            body.texture = poses[pose]
         }
         tentacles.strokeColor = hasCrashed ? Palette.crashedTentacle : Palette.tentacle(color)
-        let path = Self.tentaclePath(
-            lift: motion.lift, time: motion.isCalm ? 0 : motion.time, narrowing: 1 - squash)
+        let path = CGMutablePath()
+        for line in Self.tentacles(lift: motion.lift, time: time, narrowing: 1 - squash, steps: 8) {
+            path.addLines(between: line)
+        }
         tentacleEdges.path = path
         tentacles.path = path
     }
 
-    private static func tentaclePath(lift: Double, time: Double, narrowing: Double) -> CGPath {
-        let path = CGMutablePath()
+    /// The points of each tentacle, from the top down.
+    private static func tentacles(lift: Double, time: Double, narrowing: Double, steps: Int) -> [[CGPoint]] {
+        var lines: [[CGPoint]] = []
         for (index, root) in [-12, -4.6, 4.6, 12].enumerated() {
             let length = (index.isMultiple(of: 3) ? 26 : 33) + lift * 7
             // The top end is hidden behind the bell.
-            path.move(to: CGPoint(x: root * narrowing, y: -3))
-            for step in 0...8 {
-                let along = Double(step) / 8
+            var line = [CGPoint(x: root * narrowing, y: -3)]
+            for step in 0...steps {
+                let along = Double(step) / Double(steps)
                 let spread = root * (1 - lift * 0.35 * along) * narrowing
                 let trail = along * along * 11
                 let sway = sin(time * 5.5 + Double(index) * 0.9 - along * 4) * 3.4 * along
-                path.addLine(to: CGPoint(x: spread - trail + sway, y: -9 - along * length))
+                line.append(CGPoint(x: spread - trail + sway, y: -9 - along * length))
             }
+            lines.append(line)
         }
-        return path
+        return lines
     }
 }

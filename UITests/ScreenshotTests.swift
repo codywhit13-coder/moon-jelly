@@ -72,7 +72,7 @@ final class ScreenshotTests: XCTestCase {
             enterTheContest(in: app, name: name)
             claimThePrize(in: app, name: name)
 
-            // Made-up entries that only exist in test builds. This score unlocks every color but the last.
+            // Made-up entries that only exist in test builds. This score unlocks everything but the premium skins.
             app.launchArguments = quiet + ["-bestScore", "120", "-sampleLeaderboard", "YES"]
             app.launch()
             app.buttons["Leaderboard"].firstMatch.tap()
@@ -90,7 +90,8 @@ final class ScreenshotTests: XCTestCase {
             wait(for: [isChosen], timeout: patience)
             // Let the pressed look fade before the picture.
             Thread.sleep(forTimeInterval: 0.5)
-            XCTAssertFalse(rankButton("Moon", in: app).isEnabled)
+            XCTAssertTrue(rankButton("Moon", in: app).isEnabled)
+            XCTAssertFalse(rankButton("Tempest", in: app).isEnabled)
             saveScreenshot("\(name)-7-ranks")
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: patience))
@@ -148,6 +149,75 @@ final class ScreenshotTests: XCTestCase {
                 text("New rank: Ripple", in: app).waitForExistence(timeout: 120), app.debugDescription)
             saveScreenshot("\(name)-10-new-rank")
             app.terminate()
+        }
+    }
+
+    /// Every premium skin, in every place and reef style. Their pictures must really move.
+    @MainActor
+    func testPremiumSkinsAndPlaces() {
+        continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        let skins = [
+            ("tempest", "Tempest"), ("leviathan", "Leviathan"), ("eclipse", "Eclipse"), ("midnight", "Midnight Zone"),
+            ("dragonfire", "Dragonfire"), ("koi", "Koi Pond"), ("kintsugi", "Kintsugi"), ("aurora", "Northern Lights"),
+        ]
+        app.launchArguments = quiet + ["-bestScore", "200"]
+        app.launch()
+        app.buttons["Skins & themes"].firstMatch.tap()
+        let title = app.staticTexts["Skins & themes"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: patience))
+        // An ordinary color stands still there, which shows that the check below can tell.
+        app.buttons["Turquoise jelly"].firstMatch.tap()
+        let plain = app.staticTexts["Turquoise jelly, Sunset reef"].firstMatch
+        XCTAssertTrue(plain.waitForExistence(timeout: patience))
+        Thread.sleep(forTimeInterval: 1)
+        let still = picture(between: title, and: plain)
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertEqual(still, picture(between: title, and: plain))
+
+        for (index, (_, name)) in skins.enumerated() {
+            let tile = app.buttons["\(name) jelly"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: patience), name)
+            for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
+            tile.tap()
+            let caption = app.staticTexts["\(name) jelly, Sunset reef"].firstMatch
+            XCTAssertTrue(caption.waitForExistence(timeout: patience), name)
+            Thread.sleep(forTimeInterval: 1)
+            let first = picture(between: title, and: caption)
+            Thread.sleep(forTimeInterval: 0.7)
+            XCTAssertNotEqual(first, picture(between: title, and: caption), "\(name) does not move.")
+            if index.isMultiple(of: 3) { saveScreenshot("portrait-50-\(skins[index].0)-mirror") }
+        }
+        app.terminate()
+
+        let reefs = ["sunset", "moonlight", "kelp", "candy"]
+        for (index, (skin, _)) in skins.enumerated() {
+            if isPad { XCUIDevice.shared.orientation = index.isMultiple(of: 2) ? .portrait : .landscapeLeft }
+            // The first four show the sunset reef in every place.
+            app.launchArguments = [
+                "-runsSinceAd", "0", "-bestScore", "200", "-jellyColor", skin, "-autoplay", "500",
+                "-place", "\((index * 3 + index / 4) % 4)", "-reefStyle", index < 4 ? "sunset" : reefs[index % 4],
+            ]
+            app.launch()
+            Thread.sleep(forTimeInterval: 6)
+            saveScreenshot("portrait-51-\(skin)")
+            app.terminate()
+        }
+    }
+
+    /// The part of the screen between two texts, to see if anything in it moves.
+    @MainActor
+    private func picture(between top: XCUIElement, and bottom: XCUIElement) -> Data? {
+        let image = XCUIScreen.main.screenshot().image
+        let area = CGRect(
+            x: bottom.frame.midX - 90, y: top.frame.maxY + 12, width: 180,
+            height: bottom.frame.minY - top.frame.maxY - 24)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: area.size, format: format).pngData { _ in
+            image.draw(at: CGPoint(x: -area.minX, y: -area.minY))
         }
     }
 
@@ -279,7 +349,7 @@ final class ScreenshotTests: XCTestCase {
         for look in ["Pearl jelly", "\(reef) reef"] {
             let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", look)).firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: patience))
-            if !tile.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
             tile.tap()
             // Trying a color lasts a day, so a second visit may find it unlocked.
             guard !tile.isSelected else { continue }

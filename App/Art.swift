@@ -43,7 +43,7 @@ enum Art {
     }
     private static var reefViews: [ReefStyle: UIImage] = [:]
 
-    private static func file(_ name: String, type: String) -> UIImage {
+    nonisolated private static func file(_ name: String, type: String) -> UIImage {
         guard let path = Bundle.main.path(forResource: name, ofType: type),
             let image = UIImage(contentsOfFile: path)
         else {
@@ -58,16 +58,45 @@ enum Art {
     static func texture(
         _ name: String, reef: ReefStyle = .sunset, width: Double, height: Double, scale: Double
     ) -> SKTexture {
+        SKTexture(image: picture(name, reef: reef, width: width, height: height, scale: scale))
+    }
+
+    /// A picture for `pictures` to draw.
+    struct Request: Sendable {
+        let name: String
+        var reef = ReefStyle.sunset
+        let width: Double
+        let height: Double
+    }
+
+    /// Draws many pictures at the same time, away from the game, so nothing stops while they are made.
+    nonisolated static func pictures(_ requests: [String: Request], scale: Double) async -> [String: UIImage] {
+        await withTaskGroup(of: (String, UIImage).self) { group in
+            for (key, request) in requests {
+                group.addTask {
+                    let image = picture(
+                        request.name, reef: request.reef, width: request.width, height: request.height, scale: scale)
+                    return (key, image)
+                }
+            }
+            var images: [String: UIImage] = [:]
+            for await (key, image) in group { images[key] = image }
+            return images
+        }
+    }
+
+    nonisolated private static func picture(
+        _ name: String, reef: ReefStyle, width: Double, height: Double, scale: Double
+    ) -> UIImage {
         // Read without the system's cache, because only the resized copy is needed.
         let image = reef == .sunset ? file(name, type: "png") : file("\(name)-\(reef.rawValue)", type: "webp")
         let pixels = CGSize(width: (width * scale).rounded(.up), height: (height * scale).rounded(.up))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.preferredRange = .standard
-        let resized = UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
+        return UIGraphicsImageRenderer(size: pixels, format: format).image { renderer in
             renderer.cgContext.interpolationQuality = .high
             image.draw(in: CGRect(origin: .zero, size: pixels))
         }
-        return SKTexture(image: resized)
     }
 }

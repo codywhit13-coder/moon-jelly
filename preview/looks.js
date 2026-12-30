@@ -13,7 +13,12 @@ save("firstOpened", ads.opened);
 
 const adsOn = () => adKind.value !== "off", adReady = () => adKind.value === "test";
 const tries = (id, now = Date.now()) => looks.trial?.color === id && looks.trial.until > now;
-const ownsColor = id => best >= Ranks.find(rank => rank.color === id).score || tries(id);
+// Skins that will be sold can be tried here, as in the test version for the phone.
+const ForSale = Object.entries(Premium.LOOKS).filter(([, look]) => !look.score).map(([id, { name }]) => ({ id, name }));
+const isForSale = id => ForSale.some(skin => skin.id === id);
+// The samples page can wear every skin.
+let ownsEverything = new URLSearchParams(location.search).has("skin");
+const ownsColor = id => ownsEverything || isForSale(id) || best >= Ranks.find(rank => rank.color === id).score || tries(id);
 const ownsReef = id => id === "sunset" || !adsOn() || looks.owned.includes(id);
 const canShowAd = now => ads.runs > AdRules.freeRuns && ads.sinceAd >= AdRules.runsBetween && now - ads.opened >= AdRules.freeTime && now - ads.lastAd >= AdRules.timeBetween;
 
@@ -45,19 +50,29 @@ const adScreen = () => !looks.ad ? "" : `<div class="ad" role="dialog" aria-labe
   ${looks.ad === "betweenRuns" ? `<button class="main" data-action="closeAd"><span>Close</span></button>` : looks.left > 0 ? `<button data-action="closeAd"><span>Skip without the reward</span></button>` : `<button class="main" data-action="getReward"><span>Get my reward</span></button>`}</div>`;
 const gear = `<button class="gear" data-sheet="settings" aria-label="Settings"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10.2 1h3.6l.6 3a8.3 8.3 0 0 1 2.3 1.3l2.9-1 1.8 3.1-2.3 2a8 8 0 0 1 0 2.6l2.3 2-1.8 3.1-2.9-1a8.3 8.3 0 0 1-2.3 1.3l-.6 3.6h-3.6l-.6-3.6a8.3 8.3 0 0 1-2.3-1.3l-2.9 1-1.8-3.1 2.3-2a8 8 0 0 1 0-2.6l-2.3-2 1.8-3.1 2.9 1A8.3 8.3 0 0 1 9.6 4zM12 7.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg></span></button>`;
 
+// A premium skin also moves on the Skins screen.
+function drawWearer() {
+  const view = menus.querySelector("canvas.wearer"); if (!view) return;
+  const c = view.getContext("2d"), time = calmQuery.matches ? 3 : seconds, since = calmQuery.matches ? 9 : time % 1.9;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 300, 300); c.setTransform(300 / 64, 0, 0, -300 / 64, 150, 28 * 300 / 64);
+  Premium.draw(c, { skin: view.dataset.skin, time, since, isPicture: true, pose: since < 0.1 ? 1 : since < 0.32 ? 2 : 0, squash: Math.exp(-since * 9) * Math.cos(since * 18) * 0.13 });
+}
 const LookSheets = {
   skins() {
     const [kind, id] = looks.wanted ?? [], shownColor = kind === "jelly" ? id : color, shownReef = kind === "reef" ? id : looks.reef;
     const nameOf = list => list.find(item => (item.color ?? item.id) === id), capital = word => word[0].toUpperCase() + word.slice(1);
-    const title = kind === "jelly" ? `${capital(id)} jelly` : kind === "reef" ? `${nameOf(Reefs).name} reef` : `${capital(color)} jelly, ${Reefs.find(reef => reef.id === looks.reef).name} reef`;
-    const score = kind === "jelly" ? nameOf(Ranks).score : 0, isTrial = !kind && best < Ranks.find(rank => rank.color === color).score && tries(color);
-    const detail = kind === "jelly" ? (!adsOn() ? `Reach a score of ${score} to unlock it.` : adReady() ? `Watch an ad to wear it for 24 hours, or reach a score of ${score} to keep it.` : `No ad is ready. A score of ${score} also unlocks it.`)
+    const colorName = value => Premium.LOOKS[value]?.name ?? capital(value);
+    const title = kind === "jelly" ? `${colorName(id)} jelly` : kind === "reef" ? `${nameOf(Reefs).name} reef` : `${colorName(color)} jelly, ${Reefs.find(reef => reef.id === looks.reef).name} reef`;
+    const score = kind === "jelly" ? nameOf(Ranks).score : 0, isTrial = !kind && !isForSale(color) && best < Ranks.find(rank => rank.color === color).score && tries(color), canLend = kind === "reef" || !Premium.LOOKS[id];
+    const detail = kind === "jelly" ? (!adsOn() || !canLend ? `Reach a score of ${score} to unlock it.` : adReady() ? `Watch an ad to wear it for 24 hours, or reach a score of ${score} to keep it.` : `No ad is ready. A score of ${score} also unlocks it.`)
       : kind === "reef" ? (adReady() ? "Watch an ad to unlock it for good." : "No ad is ready. Try again later.")
       : isTrial ? `This color is yours until ${new Date(looks.trial.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Tap a color or a reef to try it.";
     const tile = (type, value, name, picture, isWorn, isOwned) => `<button class="look ${type}${isWorn ? " worn" : ""}${kind === type && id === value ? " wanted" : ""}" data-action="pickLook" data-look="${type} ${value}" aria-pressed="${isWorn}" aria-label="${name} ${type}${isOwned ? "" : ". Locked"}"><img src="/assets/ui/${picture}" alt=""><small>${isOwned ? "" : lock}${name}</small></button>`;
-    return `<h2>Skins &amp; themes</h2><div class="mirror"><img src="/assets/ui/reef-${shownReef}.webp" alt=""><img class="wearer" src="/assets/ui/portrait-${shownColor}.png" alt=""></div>
-      <div class="status"><b>${title}</b><p>${detail}</p>${kind && adsOn() ? `<button class="wide main" data-action="watchAd" ${adReady() ? "" : "disabled"}><span>Watch an ad</span></button>` : ""}</div>
-      <div class="list"><h3>Jelly colors</h3><div class="looks three">${Ranks.map(rank => tile("jelly", rank.color, capital(rank.color), `portrait-${rank.color}.png`, rank.color === color, ownsColor(rank.color))).join("")}</div>
+    return `<h2>Skins &amp; themes</h2><div class="mirror"><img src="/assets/ui/reef-${shownReef}.webp" alt="">${Premium.LOOKS[shownColor] ? `<canvas class="wearer" data-skin="${shownColor}" width="300" height="300"></canvas>` : `<img class="wearer" src="/assets/ui/portrait-${shownColor}.png" alt="">`}</div>
+      <div class="status"><b>${title}</b><p>${detail}</p>${kind && adsOn() && canLend ? `<button class="wide main" data-action="watchAd" ${adReady() ? "" : "disabled"}><span>Watch an ad</span></button>` : ""}</div>
+      <div class="list"><h3>Jelly colors</h3><div class="looks three">${Ranks.slice(0, 6).map(rank => tile("jelly", rank.color, capital(rank.color), `portrait-${rank.color}.png`, rank.color === color, ownsColor(rank.color))).join("")}</div>
+      <h3>Earned premium skins</h3><div class="looks three">${Ranks.slice(6).map(rank => tile("jelly", rank.color, rank.name, `portrait-${rank.color}.png`, rank.color === color, ownsColor(rank.color))).join("")}</div>
+      <h3>Shop skins</h3><p class="note">Free to try in this test version. Nothing can be bought yet.</p><div class="looks three">${ForSale.map(skin => tile("jelly", skin.id, skin.name, `portrait-${skin.id}.png`, skin.id === color, true)).join("")}</div>
       <h3>Reef styles</h3><div class="looks">${Reefs.map(reef => tile("reef", reef.id, reef.name, `reef-${reef.id}.webp`, reef.id === looks.reef, ownsReef(reef.id))).join("")}</div></div>`;
   },
 };

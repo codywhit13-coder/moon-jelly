@@ -13,14 +13,23 @@ final class LeaderboardRulesTests: XCTestCase {
     }
 
     func testRanksMatchTheirScores() {
-        XCTAssertEqual(Rank.allCases.map(\.score), [0, 10, 25, 50, 100, 200])
+        XCTAssertEqual(Rank.allCases.map(\.score), [0, 10, 25, 50, 75, 100, 125, 150, 200])
         XCTAssertEqual(Rank.earned(by: 0), .drifter)
         XCTAssertEqual(Rank.earned(by: 9), .drifter)
         XCTAssertEqual(Rank.earned(by: 10), .ripple)
-        XCTAssertEqual(Rank.earned(by: 5_000), .moon)
+        XCTAssertEqual(Rank.earned(by: 74), .tide)
+        XCTAssertEqual(Rank.earned(by: 75), .undertow)
+        XCTAssertEqual(Rank.earned(by: 100), .moon)
+        XCTAssertEqual(Rank.earned(by: 199), .leviathan)
+        XCTAssertEqual(Rank.earned(by: 5_000), .eclipse)
         XCTAssertEqual(Rank.next(after: 24), .current)
         XCTAssertEqual(Rank.next(after: 25), .tide)
         XCTAssertNil(Rank.next(after: 200))
+    }
+
+    func testPlacesChangeWithTheScore() {
+        XCTAssertEqual(Place.allCases.count, Config.placeScores.count)
+        XCTAssertEqual([0, 9, 10, 24, 25, 49, 50, 999].map { Place.reached(by: $0).rawValue }, [0, 0, 1, 1, 2, 2, 3, 3])
     }
 
     func testTargetIsTheClosestPlayerAheadOrTheNextRank() {

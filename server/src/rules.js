@@ -7,7 +7,7 @@ export const Config = {
   rockWidth: 58, rockSpacing: 208, firstRockX: 420, minRockLength: 30, maxGapShift: 150,
   rampGaps: 60, startSpeed: 128, endSpeed: 190, startGapHeight: 168, endGapHeight: 122,
   driftStartGap: 20, maxDrift: 24, driftPeriod: 4,
-  gapPoints: 1, closeGapPoints: 2, closeDistance: 9, restartDelay: 0.35, rankScores: [0, 10, 25, 50, 100, 200],
+  gapPoints: 1, closeGapPoints: 2, closeDistance: 9, restartDelay: 0.35, rankScores: [0, 10, 25, 50, 75, 100, 125, 150, 200], placeScores: [0, 10, 25, 50],
 };
 const START_Y = (Config.floorHeight + Config.playHeight) / 2;
 const BACK_OF_JELLY = Config.jellyX - Config.jellyRadius;

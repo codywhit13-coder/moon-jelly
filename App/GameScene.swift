@@ -17,6 +17,7 @@ final class GameScene: SKScene {
     private let scenery = Scenery()
     private let jelly = JellyNode()
     private let particles = Particles()
+    private let trail = PremiumTrail()
     private let impact = SKSpriteNode()
     private var lowerRockPictures: [SKTexture] = []
     private var upperRockPictures: [SKTexture] = []
@@ -27,6 +28,8 @@ final class GameScene: SKScene {
     private let targetLabel = OutlinedLabel(fontSize: 17, color: Palette.apricot)
     private let pointLabel = OutlinedLabel(fontSize: 21)
     private let closeLabel = OutlinedLabel(fontSize: 23, color: Palette.closeCall)
+    private let placeLabel = OutlinedLabel(fontSize: 21, color: Palette.closeCall)
+    private var labels: [OutlinedLabel] { [scoreLabel, targetLabel, pointLabel, closeLabel, placeLabel] }
 
     // Only for animation. None of this affects the rules.
     private var animationTime = 0.0
@@ -80,7 +83,10 @@ final class GameScene: SKScene {
         }
         // Players in the contest get a reef from its server. Everyone else gets a random one.
         let newSeed = game.isWaitingToStart ? model.contest.startRun() ?? .random(in: .min ... .max) : nil
+        let wasOver = game.phase == .over
         guard game.pulse(newSeed: newSeed) else { return }
+        if wasOver { scenery.restart(isNewRun: true) }
+        scenery.startle()
         // At once, so an ad that is about to open sees that a run has started.
         updateScreen()
         timeSincePulse = 0
@@ -105,6 +111,8 @@ final class GameScene: SKScene {
         isRunPaused = false
         clock.reset()
         particles.clear()
+        trail.clear()
+        scenery.restart(isNewRun: false)
         timeSincePulse = 10
         timeSincePoint = 10
         timeSinceCrash = 10
@@ -130,8 +138,7 @@ final class GameScene: SKScene {
         timeSincePulse += passed
         timeSincePoint += passed
         timeSinceCrash += passed
-        // A gentle drift before the first tap.
-        if game.phase == .ready, !isCalm { distance += passed * 26 }
+        if game.phase == .ready { distance += passed * reefSpeed }
         particles.advance(by: passed)
 
         for _ in 0..<clock.advance(by: passed) {
@@ -141,7 +148,28 @@ final class GameScene: SKScene {
         }
         jelly.advance(
             by: passed, motion: motion, room: game.jelly.y - Config.floorHeight - 12)
+        scenery.advance(
+            by: passed,
+            moment: .init(
+                score: game.score, isRunning: game.phase == .running, jellyY: game.jelly.y, speed: reefSpeed,
+                isCalm: isCalm))
+        if let look = jelly.premiumLook, !isCalm {
+            trail.advance(by: passed, jelly: game.phase == .over ? nil : jellyPoint, look: look, speed: reefSpeed)
+        } else {
+            trail.clear()
+        }
     }
+
+    /// How fast the reef moves by on screen.
+    private var reefSpeed: Double {
+        switch game.phase {
+        case .ready: isCalm ? 0 : Self.driftSpeed
+        case .running: game.reef.speed
+        case .over: 0
+        }
+    }
+    /// A gentle drift before the first tap.
+    private static let driftSpeed = 26.0
 
     private var motion: JellyNode.Motion {
         JellyNode.Motion(
@@ -169,6 +197,10 @@ final class GameScene: SKScene {
 
     private func puff() {
         guard !isCalm else { return }
+        if let look = jelly.premiumLook {
+            trail.pulse(from: jellyPoint, look: look)
+            return
+        }
         for _ in 0..<2 {
             particles.emit(
                 .puff, from: jellyPoint,
@@ -263,13 +295,16 @@ final class GameScene: SKScene {
         jelly.zPosition = 8
         world.addChild(jelly)
         world.addChild(particles)
+        trail.zPosition = 7.5
+        world.addChild(trail)
         impact.zPosition = 9.5
         impact.zRotation = 0.2
         world.addChild(impact)
 
         scoreLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 40)
         targetLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 78)
-        for label in [scoreLabel, targetLabel, pointLabel, closeLabel] {
+        placeLabel.position = CGPoint(x: Config.playWidth / 2, y: Config.playHeight - 112)
+        for label in labels {
             label.zPosition = 11
             world.addChild(label)
         }
@@ -311,10 +346,11 @@ final class GameScene: SKScene {
         scenery.drawPictures(of: reef, scale: scale)
         jelly.drawPictures(scale: scale)
         particles.drawPictures(scale: scale)
+        trail.drawPictures(scale: scale)
         lowerRockPictures = rockPictures("rock-lower", scale: scale)
         upperRockPictures = rockPictures("rock-upper", scale: scale)
         impact.texture = Art.texture("impact", width: 96, height: 96, scale: scale)
-        for label in [scoreLabel, targetLabel, pointLabel, closeLabel] { label.sharpness = scale }
+        for label in labels { label.sharpness = scale }
     }
 
     private func rockPictures(_ name: String, scale: Double) -> [SKTexture] {
@@ -347,6 +383,10 @@ final class GameScene: SKScene {
         let target = NextTarget.choose(score: game.score, rivals: model.gameCenter.rivals)
         targetLabel.isHidden = game.phase != .running || isRunPaused || target == nil
         targetLabel.show(target?.text ?? "")
+        let sign = scenery.sign
+        placeLabel.isHidden = game.phase != .running || isRunPaused || sign == nil
+        placeLabel.alpha = sign?.alpha ?? 0
+        if let sign { placeLabel.show(sign.name) }
 
         updateScreen()
     }

@@ -27,7 +27,18 @@ struct SkinsView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         heading("Jelly colors")
-                        grid(JellyColor.allCases.map { .jelly($0) }, columns: 3)
+                        grid(JellyColor.allCases.filter { !$0.isPremium }.map { .jelly($0) }, columns: 3)
+                        heading("Earned premium skins")
+                            .padding(.top, 6)
+                        grid(JellyColor.allCases.filter { $0.isPremium && !$0.isForSale }.map { .jelly($0) }, columns: 3)
+                        if model.showsPaidSkins {
+                            heading("Shop skins")
+                                .padding(.top, 6)
+                            Text("Free to try in this test version. Nothing can be bought yet.")
+                                .font(.print(15, relativeTo: .subheadline))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: 3)
+                        }
                         heading("Reef styles")
                             .padding(.top, 6)
                         grid(ReefStyle.allCases.map { .reef($0) }, columns: 2)
@@ -55,11 +66,15 @@ struct SkinsView: View {
             .resizable()
             .aspectRatio(2, contentMode: .fit)
             .overlay {
-                GeometryReader { area in
-                    Image(uiImage: Art.image("portrait-\(shownColor.rawValue)"))
-                        .resizable()
-                        .frame(width: area.size.width * 0.22, height: area.size.width * 0.22)
-                        .position(x: area.size.width * 0.33, y: area.size.height * 0.42)
+                if shownColor.isPremium {
+                    MovingJelly(color: shownColor)
+                } else {
+                    GeometryReader { area in
+                        Image(uiImage: Art.image("portrait-\(shownColor.rawValue)"))
+                            .resizable()
+                            .frame(width: area.size.width * 0.22, height: area.size.width * 0.22)
+                            .position(x: area.size.width * 0.33, y: area.size.height * 0.42)
+                    }
                 }
             }
             .clipShape(.rect(cornerRadius: 14))
@@ -75,7 +90,7 @@ struct SkinsView: View {
             Text(wanted.map { name($0) } ?? "\(name(.jelly(model.color))), \(name(.reef(model.reef)))")
                 .font(.print(20, relativeTo: .headline))
             Text(detail).font(.print(15, relativeTo: .subheadline))
-            if let wanted, model.ads.isOn {
+            if let wanted, canLend(wanted) {
                 Button {
                     Task { await watchAd(for: wanted) }
                 } label: {
@@ -96,8 +111,8 @@ struct SkinsView: View {
     private var detail: String {
         switch wanted {
         case .jelly(let color)?:
-            let score = Rank.allCases.first { $0.color == color }?.score ?? 0
-            if !model.ads.isOn { return "Reach a score of \(score) to unlock it." }
+            let score = color.rank?.score ?? 0
+            if !canLend(.jelly(color)) { return "Reach a score of \(score) to unlock it." }
             guard model.ads.canEarnReward else { return "No ad is ready. A score of \(score) also unlocks it." }
             return "Watch an ad to wear it for 24 hours, or reach a score of \(score) to keep it."
         case .reef?:
@@ -109,6 +124,12 @@ struct SkinsView: View {
             }
             return "Tap a color or a reef to try it."
         }
+    }
+
+    /// Whether an ad can unlock it. Premium skins are only earned or bought.
+    private func canLend(_ look: Look) -> Bool {
+        if case .jelly(let color) = look, color.isPremium { return false }
+        return model.ads.isOn
     }
 
     private func watchAd(for look: Look) async {
@@ -133,6 +154,10 @@ struct SkinsView: View {
             ForEach(Array(stride(from: 0, to: looks.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(first..<min(first + columns, looks.count), id: \.self) { tile(looks[$0]) }
+                    // Keeps the last row's tiles as wide as the others.
+                    ForEach(looks.count..<max(looks.count, first + columns), id: \.self) { _ in
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    }
                 }
             }
         }

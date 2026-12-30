@@ -12,6 +12,8 @@
 	<string>$(CONTEST_PRIZE_DOLLARS)</string>
 	<key>ContestServer</key>
 	<string>$(CONTEST_SERVER)</string>
+	<key>PaidSkins</key>
+	<string>$(PAID_SKINS)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>PottaOne.ttf</string>

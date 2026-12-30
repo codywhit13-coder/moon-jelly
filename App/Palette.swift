@@ -40,6 +40,8 @@ enum Palette {
         case .violet: UIColor(hex: 0xCBB4FF)
         case .pink: UIColor(hex: 0xFFAAD8)
         case .pearl: UIColor(hex: 0xFBF6FF)
+        // Premium jellies have arms of their own. See PremiumLook.
+        default: crashedTentacle
         }
     }
 }

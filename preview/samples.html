@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Premium skins</title>
+<style>
+  @font-face { font-family: "Potta One"; src: url("/assets/ui/PottaOne.ttf"); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #34122f; color: #fff0d3; font: 16px/1.4 "Potta One", sans-serif; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; padding: 20px; }
+  main { flex: 1 1 420px; max-width: 760px; }
+  h1, h2 { font-weight: 400; margin: 0; }
+  h1 { font-size: 28px; } h2 { font-size: 20px; margin: 20px 0 8px; }
+  p { margin: 6px 0 0; max-width: 56ch; }
+  .skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+  button { font: inherit; padding: 8px 12px; border: 0; border-radius: 10px; background: #5b2650; color: #fff0d3; cursor: pointer; }
+  .skins button { padding: 0 0 8px; overflow: hidden; }
+  .skins canvas { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 6px; }
+  .places { display: flex; flex-wrap: wrap; gap: 8px; }
+  button:hover { background: #75346a; }
+  button[aria-pressed=true] { background: #3fd0c0; color: #34122f; }
+  button:focus-visible { outline: 3px solid #ffd59b; outline-offset: 2px; }
+  iframe { flex: 0 1 430px; width: 430px; height: min(94vh, 900px); border: 0; border-radius: 14px; position: sticky; top: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Premium skins</h1>
+  <p>Click a skin to wear it in the game.</p>
+  <h2>Earned with a score</h2><div class="skins" id="earned"></div>
+  <h2>For sale</h2><div class="skins" id="sold"></div>
+  <h2>Where the run starts</h2>
+  <div class="places"><button data-go="null" aria-pressed="true">Changes with the score</button><button data-go="0">The shallows</button><button data-go="1">Kelp forest</button><button data-go="2">Sunken gates</button><button data-go="3">Moonlit deep</button></div>
+</main>
+<iframe src="index.html?skin=midnight&amp;plain" title="Play the game"></iframe>
+<script src="premium.js"></script>
+<script>
+// The game runs in the frame beside this. The buttons change it at once.
+const tell = text => document.querySelector("iframe").contentWindow.eval(text);
+const press = (buttons, button) => { for (const other of buttons) other.setAttribute("aria-pressed", other === button); };
+const views = Object.entries(Premium.LOOKS).map(([id, { name, score }]) => {
+  const button = document.createElement("button"), view = document.createElement("canvas"); view.width = view.height = 320; button.append(view, score ? `${name}, ${score}` : name);
+  button.dataset.skin = id; button.setAttribute("aria-pressed", id === "midnight"); document.getElementById(score ? "earned" : "sold").append(button);
+  button.addEventListener("click", () => { press(document.querySelectorAll("[data-skin]"), button); tell(`color = "${id}"; Premium.clear();`); }); return [id, view.getContext("2d")];
+});
+for (const button of document.querySelectorAll("[data-go]")) button.addEventListener("click", () => { press(document.querySelectorAll("[data-go]"), button); tell(`Living.go(${button.dataset.go});`); });
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, water = new Image(); water.src = "/assets/backgrounds/water.png";
+function draw(time) {
+  views.forEach(([skin, c], i) => {
+    const since = calm ? 9 : (time + i * 0.27) % 2.2, pose = since < 0.1 ? 1 : since < 0.32 ? 2 : 0;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(water, 0, water.height * 0.46, water.width * 0.7, water.width * 0.7, 0, 0, 320, 320);
+    c.setTransform(4.1, 0, 0, -4.1, 172, 122 - (calm ? 0 : Math.sin(time * 2.4 + i) * 6)); Premium.draw(c, { skin, time: calm ? 3 : time, since, pose, squash: Math.exp(-since * 9) * Math.cos(since * 18) * 0.13 });
+  });
+}
+Promise.all([water.decode(), Premium.load()]).then(() => { const tick = now => { draw(now / 1000); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+</script>
+</body>
+</html>
