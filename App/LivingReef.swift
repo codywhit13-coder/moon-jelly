@@ -25,6 +25,21 @@ final class LivingReef: SKNode {
         // The weed in front depends on the room below the sea floor.
         didSet { if bottom != oldValue { blur.clear() } }
     }
+    /// The top of the screen. The night reaches all the way up.
+    var top = 0.0 {
+        didSet { night.size.height = max(Art.waterHeight, top - Art.waterBottom) }
+    }
+    /// How much of each picture in `dusk` shows.
+    private var duskAmounts: [Double] {
+        guard reef == .sunset else { return [0, 0] }
+        return [min(1, darkness / 0.38), min(1, max(0, (darkness - 0.38) / 0.6))]
+    }
+    /// The plain color above the water picture, which follows the sun too.
+    var skyColor: UIColor {
+        zip(Self.dusk, duskAmounts).reduce(Palette.plain(reef ?? .sunset).sky) { color, next in
+            color.mixed(with: Palette.plain(next.0).sky, by: next.1)
+        }
+    }
     private var room: Double { Config.floorHeight - bottom - 6 }
     /// From 1 when the jelly is at the bottom to -1 at the top.
     private(set) var tilt = 0.0
@@ -458,7 +473,7 @@ final class LivingReef: SKNode {
         // They come from the side that the reef moves toward them.
         let isSwimming = speed > 100
         if var state = whaleState {
-            state.x += (9 - speed * 0.05) * passed
+            state.x += (9 - speed * 0.2) * passed
             whaleState = (-170...520).contains(state.x) ? state : nil
         } else if place != .kelpForest, Double.random(in: 0...1) < passed * (place == .moonlitDeep ? 0.5 : 0.06) {
             whaleState = (
@@ -480,9 +495,9 @@ final class LivingReef: SKNode {
             for fish in school.fish {
                 let flick = sin(time * (9 + alarm * 10) + fish.phase)
                 fish.node.isHidden = school.wait > 0
-                fish.node.position = CGPoint(
-                    x: school.x + fish.dx * open + sin(time * 0.8 + fish.phase) * 5,
-                    y: middle + fish.dy * open + sin(time * 1.1 + fish.phase) * 4)
+                let x: Double = school.x + fish.dx * open + sin(time * 0.8 + fish.phase) * 5
+                let y: Double = middle + fish.dy * open + sin(time * 1.1 + fish.phase) * 4
+                fish.node.position = CGPoint(x: x, y: y)
                 fish.node.zRotation = flick * 0.09
                 fish.node.xScale = school.way * (1 - 0.08 * flick)
             }
@@ -541,7 +556,10 @@ final class LivingReef: SKNode {
             if moment.isCalm { for layer in layers { layer.clear() } }
         }
         darkness += (Self.darkness(in: place) - darkness) * (1 - exp(-passed * 0.7))
-        guard !moment.isCalm else { return }
+        guard !moment.isCalm else {
+            alarm = 0
+            return
+        }
         lookY += (moment.jellyY - lookY) * (1 - exp(-passed * 3))
         flow += (min(1, moment.speed / Config.endSpeed) - flow) * (1 - exp(-passed))
         moveAnimals(by: passed, speed: moment.speed)
@@ -572,9 +590,8 @@ final class LivingReef: SKNode {
 
     private func drawLight(distance: Double, time: Double) {
         // The sun goes down.
-        let amounts = [min(1, darkness / 0.38), min(1, max(0, (darkness - 0.38) / 0.6))]
-        for (index, amount) in amounts.enumerated() {
-            let isShown = reef == .sunset && amount > 0.01
+        for (index, amount) in duskAmounts.enumerated() {
+            let isShown = amount > 0.01
             duskWater[index].isHidden = !isShown
             duskWater[index].alpha = amount
             duskFar[index].isHidden = !isShown
@@ -600,9 +617,9 @@ final class LivingReef: SKNode {
             let step = Double(index % 3)
             let size = 6 + step * 3.4
             let beat = sin(time * 1.6 + number * 1.9)
-            let point = CGPoint(
-                x: Self.wrap(number * 97 + 40 - distance * (0.07 + step * 0.05), 440) - 40,
-                y: 170 + Double(index * 131 % 300) + sin(time * 0.35 + number) * 22 + tilt * 11)
+            let x: Double = Self.wrap(number * 97 + 40 - distance * (0.07 + step * 0.05), 440) - 40
+            let y: Double = 170 + Double(index * 131 % 300) + sin(time * 0.35 + number) * 22 + tilt * 11
+            let point = CGPoint(x: x, y: y)
             for node in [glower.light, glower.jelly] {
                 node.isHidden = darkness < 0.02
                 node.position = point
@@ -618,9 +635,8 @@ final class LivingReef: SKNode {
             let row = Double(index % 5)
             let pulse = sin(time * 1.5 + number * 1.7)
             ripple.isHidden = pulse <= -0.3
-            ripple.position = CGPoint(
-                x: Self.wrap(number * 53 + row * 17 - distance, 440) - 32 + sin(time * 0.8 + number) * 5,
-                y: Config.floorHeight - 8 - row * 9)
+            let x: Double = Self.wrap(number * 53 + row * 17 - distance, 440) - 32 + sin(time * 0.8 + number) * 5
+            ripple.position = CGPoint(x: x, y: Config.floorHeight - 8 - row * 9)
             ripple.size = CGSize(width: 16 + 16 * pulse, height: 1 + 1.2 * (1 + pulse))
             ripple.zRotation = sin(number) * 0.12
             ripple.alpha = 0.34 * (1 - darkness * 0.6)
@@ -636,9 +652,9 @@ final class LivingReef: SKNode {
         for (index, mote) in motes.enumerated() {
             let number = Double(index)
             let rise = time * (3 + Double(index % 4) * 2)
-            mote.position = CGPoint(
-                x: Self.wrap(number * 67.3 - distance * Self.depth(ofMote: index), 400) - 20,
-                y: 80 + Self.wrap(number * 149.7 + rise, 480) + sin(time * 0.7 + number) * 6)
+            let x: Double = Self.wrap(number * 67.3 - distance * Self.depth(ofMote: index), 400) - 20
+            let y: Double = 80 + Self.wrap(number * 149.7 + rise, 480) + sin(time * 0.7 + number) * 6
+            mote.position = CGPoint(x: x, y: y)
             mote.alpha = 0.35 + 0.35 * sin(time * 1.3 + number * 2)
             let light = moteLights[index]
             light.isHidden = darkness <= 0.3 || !index.isMultiple(of: 3)

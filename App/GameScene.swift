@@ -86,7 +86,7 @@ final class GameScene: SKScene {
         let wasOver = game.phase == .over
         guard game.pulse(newSeed: newSeed) else { return }
         if wasOver { scenery.restart(isNewRun: true) }
-        scenery.startle()
+        if !isCalm { scenery.startle() }
         // At once, so an ad that is about to open sees that a run has started.
         updateScreen()
         timeSincePulse = 0

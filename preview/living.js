@@ -68,7 +68,7 @@ const Living = (() => {
       school.x += (school.way * school.pace * (1 + startled * 2.4) - speed * school.depth) * passed;
       return school.x < -130 || school.x > 490 ? newSchool(school.depth) : school;
     });
-    if (whale) { whale.x += (9 - speed * 0.05) * passed; if (whale.x > 520 || whale.x < -170) whale = null; }
+    if (whale) { whale.x += (9 - speed * 0.2) * passed; if (whale.x > 520 || whale.x < -170) whale = null; }
     else if (place !== 1 && Math.random() < passed * (place === 3 ? 0.5 : 0.06)) whale = { x: speed > 100 ? 500 : -160, y: random(290, 400), size: random(0.85, 1.1) };
     if (turtle) { turtle.x += (30 - speed * 0.3) * passed; if (turtle.x > 420 || turtle.x < -60) turtle = null; }
     else if (place < 2 && Math.random() < passed * 0.14) turtle = { x: speed > 100 ? 410 : -50, y: random(230, 430) };

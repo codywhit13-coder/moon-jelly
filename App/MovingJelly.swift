@@ -5,10 +5,16 @@ import SwiftUI
 /// A premium jelly that swims in place in front of a small view of the reef.
 struct MovingJelly: View {
     let color: JellyColor
+    /// The Macs that test the game have no real graphics chip.
+    #if targetEnvironment(simulator)
+        private static let framesPerSecond = 30
+    #else
+        private static let framesPerSecond = 60
+    #endif
     @State private var scene = JellyScene(size: CGSize(width: 280, height: 140))
 
     var body: some View {
-        SpriteView(scene: scene, preferredFramesPerSecond: 60, options: [.allowsTransparency])
+        SpriteView(scene: scene, preferredFramesPerSecond: Self.framesPerSecond, options: [.allowsTransparency])
             .allowsHitTesting(false)
             .onChange(of: color, initial: true) { scene.wear(color) }
     }

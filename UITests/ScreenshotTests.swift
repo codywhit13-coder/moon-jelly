@@ -199,6 +199,7 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = [
                 "-runsSinceAd", "0", "-bestScore", "200", "-jellyColor", skin, "-autoplay", "500",
                 "-place", "\((index * 3 + index / 4) % 4)", "-reefStyle", index < 4 ? "sunset" : reefs[index % 4],
+                "-ownedReefStyles", "(moonlight, kelp, candy)",
             ]
             app.launch()
             Thread.sleep(forTimeInterval: 6)

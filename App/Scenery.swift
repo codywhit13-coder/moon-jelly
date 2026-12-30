@@ -67,6 +67,7 @@ final class Scenery: SKNode {
     func layOut(sideMargin: Double, verticalMargin: Double) {
         living.bottom = -verticalMargin
         let top = Config.playHeight + verticalMargin + 12
+        living.top = top
         let skyBottom = Art.waterBottom + Art.waterHeight - 1
         sky.position = CGPoint(x: 0, y: skyBottom)
         sky.size = CGSize(width: Config.playWidth, height: max(0, top - skyBottom))
@@ -82,7 +83,6 @@ final class Scenery: SKNode {
     func drawPictures(of reef: ReefStyle, scale: Double) {
         living.drawPictures(of: reef, scale: scale)
         let plain = Palette.plain(reef)
-        sky.color = plain.sky
         deepSand.color = plain.deepSand
         for wall in deepWalls { wall.color = plain.deepWall }
         water.texture = Art.texture(
@@ -114,6 +114,7 @@ final class Scenery: SKNode {
     func update(distance: Double, time: Double, isCalm: Bool) {
         sand.scroll(to: distance)
         living.update(distance: isCalm ? 0 : distance, time: isCalm ? 3 : time, isCalm: isCalm)
+        sky.color = living.skyColor
         // Near things move more than far ones as the jelly swims up and down.
         far.position.y = 24 + living.tilt * LivingReef.farTilt
         mid.position.y = 8 + living.tilt * LivingReef.nearTilt
