@@ -88,8 +88,9 @@ final class LivingReef: SKNode {
     private var lookY = Config.playHeight / 2
     /// From 0 to 1 just after a tap. It scatters the fish.
     private var alarm = 0.0
-    private var whaleState: (x: Double, y: Double, size: Double)?
-    private var turtleState: (x: Double, y: Double)?
+    /// `way` is 1 when it swims to the right, and -1 to the left.
+    private var whaleState: (x: Double, y: Double, size: Double, way: Double)?
+    private var turtleState: (x: Double, y: Double, way: Double)?
 
     override init() {
         super.init()
@@ -470,21 +471,23 @@ final class LivingReef: SKNode {
             }
         }
 
-        // They come from the side that the reef moves toward them.
+        // During a run they come toward the jelly. Before it they swim along.
         let isSwimming = speed > 100
+        let way: Double = isSwimming ? -1 : 1
         if var state = whaleState {
-            state.x += (9 - speed * 0.2) * passed
+            state.x += (state.way * 9 - speed * 0.1) * passed
             whaleState = (-170...520).contains(state.x) ? state : nil
         } else if place != .kelpForest, Double.random(in: 0...1) < passed * (place == .moonlitDeep ? 0.5 : 0.06) {
             whaleState = (
-                x: isSwimming ? 500 : -160, y: Double.random(in: 290...400), size: Double.random(in: 0.85...1.1)
+                x: isSwimming ? 500 : -160, y: Double.random(in: 290...400), size: Double.random(in: 0.85...1.1),
+                way: way
             )
         }
         if var state = turtleState {
-            state.x += (30 - speed * 0.3) * passed
+            state.x += (state.way * 22 - speed * 0.3) * passed
             turtleState = (-60...420).contains(state.x) ? state : nil
         } else if place == .shallows || place == .kelpForest, Double.random(in: 0...1) < passed * 0.14 {
-            turtleState = (x: isSwimming ? 410 : -50, y: Double.random(in: 230...430))
+            turtleState = (x: isSwimming ? 410 : -50, y: Double.random(in: 230...430), way: way)
         }
     }
 
@@ -507,13 +510,15 @@ final class LivingReef: SKNode {
         if let whaleState {
             whale.position = CGPoint(x: whaleState.x, y: whaleState.y + sin(time * 0.4) * 6 + tilt * 3)
             whale.setScale(whaleState.size)
-            whale.zRotation = 0.05 + sin(time * 0.4) * 0.03
+            whale.xScale = whaleState.size * whaleState.way
+            whale.zRotation = whaleState.way * (0.05 + sin(time * 0.4) * 0.03)
         }
         turtle.isHidden = turtleState == nil
         if let turtleState {
             let row = sin(time * 2.2)
             turtle.position = CGPoint(x: turtleState.x, y: turtleState.y + row * 3 + tilt * Self.nearTilt)
-            turtle.zRotation = 0.12 + row * 0.04
+            turtle.xScale = turtleState.way
+            turtle.zRotation = turtleState.way * (0.12 + row * 0.04)
             paddles[0].zRotation = -0.7 - row * 0.3
             paddles[1].zRotation = -0.35 + row * 0.75
         }

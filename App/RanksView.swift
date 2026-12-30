@@ -32,7 +32,7 @@ struct RanksView: View {
                 picture(rank.seal, isEarned: isEarned)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rank.name).font(.print(20, relativeTo: .headline))
-                    Text(rank == .drifter ? "First rank" : "Score \(rank.score)" + (rank.color.isPremium ? ", premium skin" : ""))
+                    Text(rank == .drifter ? "First rank" : "Score \(rank.score)" + (rank.color.isPremium ? ", premium" : ""))
                         .font(.print(15, relativeTo: .subheadline))
                 }
                 Spacer()

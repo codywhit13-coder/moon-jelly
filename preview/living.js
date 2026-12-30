@@ -68,10 +68,12 @@ const Living = (() => {
       school.x += (school.way * school.pace * (1 + startled * 2.4) - speed * school.depth) * passed;
       return school.x < -130 || school.x > 490 ? newSchool(school.depth) : school;
     });
-    if (whale) { whale.x += (9 - speed * 0.2) * passed; if (whale.x > 520 || whale.x < -170) whale = null; }
-    else if (place !== 1 && Math.random() < passed * (place === 3 ? 0.5 : 0.06)) whale = { x: speed > 100 ? 500 : -160, y: random(290, 400), size: random(0.85, 1.1) };
-    if (turtle) { turtle.x += (30 - speed * 0.3) * passed; if (turtle.x > 420 || turtle.x < -60) turtle = null; }
-    else if (place < 2 && Math.random() < passed * 0.14) turtle = { x: speed > 100 ? 410 : -50, y: random(230, 430) };
+    // During a run they come toward the jelly. Before it they swim along.
+    const way = speed > 100 ? -1 : 1;
+    if (whale) { whale.x += (whale.way * 9 - speed * 0.1) * passed; if (whale.x > 520 || whale.x < -170) whale = null; }
+    else if (place !== 1 && Math.random() < passed * (place === 3 ? 0.5 : 0.06)) whale = { x: speed > 100 ? 500 : -160, y: random(290, 400), size: random(0.85, 1.1), way };
+    if (turtle) { turtle.x += (turtle.way * 22 - speed * 0.3) * passed; if (turtle.x > 420 || turtle.x < -60) turtle = null; }
+    else if (place < 2 && Math.random() < passed * 0.14) turtle = { x: speed > 100 ? 410 : -50, y: random(230, 430), way };
   }
   function drawSchool(c, { x, y, way, near, fish, phase, wait }, time) {
     if (wait > 0) return;
@@ -84,7 +86,7 @@ const Living = (() => {
   function drawWhale(c, time) {
     if (!whale) return;
     const image = picture("whale"), [width, height] = SIZES.whale, slices = 32;
-    c.save(); c.translate(whale.x, whale.y + Math.sin(time * 0.4) * 6); c.scale(whale.size, whale.size); c.rotate(0.05 + Math.sin(time * 0.4) * 0.03); c.globalAlpha = 0.85; c.scale(1, -1);
+    c.save(); c.translate(whale.x, whale.y + Math.sin(time * 0.4) * 6); c.scale(whale.size * whale.way, whale.size); c.rotate(0.05 + Math.sin(time * 0.4) * 0.03); c.globalAlpha = 0.85; c.scale(1, -1);
     // Its tail beats up and down.
     for (let i = 0; i < slices; i++) { const t = (i + 0.5) / slices, back = Math.max(0, 0.62 - t) / 0.62; c.drawImage(image, image.width * i / slices, 0, image.width / slices, image.height, -width / 2 + width * i / slices, -height / 2 - Math.sin(time * 1.1 + back * 0.6) * 13 * back * back, width / slices + 0.4, height); }
     c.restore();
@@ -92,7 +94,7 @@ const Living = (() => {
   function drawTurtle(c, time) {
     if (!turtle) return;
     const row = Math.sin(time * 2.2), [width, height, foot] = SIZES.turtle, [wide, tall, top] = SIZES.paddle;
-    c.save(); c.translate(turtle.x, turtle.y + row * 3); c.rotate(0.12 + row * 0.04);
+    c.save(); c.translate(turtle.x, turtle.y + row * 3); c.scale(turtle.way, 1); c.rotate(0.12 + row * 0.04);
     put(c, picture("paddle"), -15, -3, wide * 0.5, tall * 0.5, { turn: -0.7 - row * 0.3, foot: top * 0.5 }); put(c, picture("paddle"), 12, -3, wide, tall, { turn: -0.35 + row * 0.75, foot: top });
     put(c, picture("turtle"), 0, 0, width, height, { foot }); c.restore();
   }
@@ -177,6 +179,6 @@ const Living = (() => {
   function restart(isNew) { sign = isNew ? 0 : 9; place = forced ?? 0; night = [0, 0, 0.38, 1][place]; whale = turtle = null; schools = [newSchool(0.09, true), newSchool(0.3, true), newSchool(0.09)]; for (const part of Object.values(layers)) { part.items = []; part.next = null; } }
   const go = index => { forced = index; restart(true); };
   restart(false);
-  const meet = () => { whale = { x: 210, y: 350, size: 1 }; turtle = { x: 250, y: 250 }; };
+  const meet = () => { whale = { x: 210, y: 350, size: 1, way: -1 }; turtle = { x: 250, y: 250, way: -1 }; };
   return { load, meet, update, drawBack, drawFront, restart, go, places: PLACES, startle: () => { startled = Math.min(1, startled + 0.45); }, sign: () => sign < 2.4 ? { name: PLACES[place], alpha: ease(clamp(sign / 0.35)) * ease(clamp((2.4 - sign) / 0.6)) } : null };
 })();
