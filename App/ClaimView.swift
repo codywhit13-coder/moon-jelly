@@ -11,6 +11,7 @@ struct ClaimView: View {
     /// Nil follows what the server says. The adult can also go back to use another address.
     @State private var isWaitingForCode: Bool?
     @State private var hasCode = false
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         ContestForm(title: "Claim \(contest.prize)", contest: contest, state: form) {
@@ -51,6 +52,10 @@ struct ClaimView: View {
         field("Code", text: $code, hint: "We sent 6 digits to your email address. They work for 15 minutes.")
             .keyboardType(.numberPad)
             .textContentType(.oneTimeCode)
+            // On iPad, the first tap on the button would only close the keyboard, and the form would slide away from it.
+            .onChange(of: code) {
+                if code.count == 6 { isTyping = false }
+            }
         FormButton(title: "Claim the prize", isReady: code.count == 6, state: form) {
             do {
                 try await contest.finishClaim(code: code)
@@ -75,6 +80,7 @@ struct ClaimView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).accessibilityHidden(true)
             TextField(title, text: text, prompt: Text(verbatim: ""))
+                .focused($isTyping)
                 // An empty prompt also hides the title from VoiceOver.
                 .accessibilityLabel(title)
                 .font(.body)

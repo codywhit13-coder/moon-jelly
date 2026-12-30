@@ -324,9 +324,12 @@ final class ScreenshotTests: XCTestCase {
         let code = app.textFields["Code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: patience))
         code.tap()
-        code.typeText("123456")
+        // On the screen, as a parent does. Typed text comes in as if from a plugged-in keyboard, which behaves differently.
+        XCTAssertTrue(app.keys["1"].firstMatch.waitForExistence(timeout: patience))
+        for digit in 1...6 { app.keys["\(digit)"].firstMatch.tap() }
         let isTyped = expectation(for: NSPredicate(format: "value == %@", "123456"), evaluatedWith: code)
         wait(for: [isTyped], timeout: patience)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: patience), "The keyboard must close by itself.")
         saveScreenshot("\(name)-30-code")
         let claim = app.buttons["Claim the prize"].firstMatch
         submit(claim)
