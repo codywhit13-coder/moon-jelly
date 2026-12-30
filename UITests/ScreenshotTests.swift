@@ -166,16 +166,17 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments = quiet + ["-bestScore", "200"]
         app.launch()
         app.buttons["Skins & themes"].firstMatch.tap()
-        let title = app.staticTexts["Skins & themes"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: patience))
+        // The preview is between this button and the name of the look. The home screen also says "Skins & themes".
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: patience))
         // An ordinary color stands still there, which shows that the check below can tell.
         app.buttons["Turquoise jelly"].firstMatch.tap()
         let plain = app.staticTexts["Turquoise jelly, Sunset reef"].firstMatch
         XCTAssertTrue(plain.waitForExistence(timeout: patience))
         Thread.sleep(forTimeInterval: 1)
-        let still = picture(between: title, and: plain)
+        let still = picture(between: done, and: plain)
         Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertEqual(still, picture(between: title, and: plain))
+        XCTAssertEqual(still, picture(between: done, and: plain))
 
         for (index, (_, name)) in skins.enumerated() {
             let tile = app.buttons["\(name) jelly"].firstMatch
@@ -185,9 +186,9 @@ final class ScreenshotTests: XCTestCase {
             let caption = app.staticTexts["\(name) jelly, Sunset reef"].firstMatch
             XCTAssertTrue(caption.waitForExistence(timeout: patience), name)
             Thread.sleep(forTimeInterval: 1)
-            let first = picture(between: title, and: caption)
+            let first = picture(between: done, and: caption)
             Thread.sleep(forTimeInterval: 0.7)
-            XCTAssertNotEqual(first, picture(between: title, and: caption), "\(name) does not move.")
+            XCTAssertNotEqual(first, picture(between: done, and: caption), "\(name) does not move.")
             if index.isMultiple(of: 3) { saveScreenshot("portrait-50-\(skins[index].0)-mirror") }
         }
         app.terminate()
@@ -215,6 +216,7 @@ final class ScreenshotTests: XCTestCase {
         let area = CGRect(
             x: bottom.frame.midX - 90, y: top.frame.maxY + 12, width: 180,
             height: bottom.frame.minY - top.frame.maxY - 24)
+        XCTAssertGreaterThan(area.height, 60, "Nothing to look at between \(top.frame) and \(bottom.frame).")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: area.size, format: format).pngData { _ in
@@ -284,7 +286,9 @@ final class ScreenshotTests: XCTestCase {
         let email = app.textFields["Parent or guardian's email"].firstMatch
         email.tap()
         email.typeText("parent@example.com\n")
-        XCTAssertTrue(send.isEnabled)
+        // The button follows a moment after the last letter.
+        let canSend = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        wait(for: [canSend], timeout: patience)
         send.tap()
         let code = app.textFields["Code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: patience))
