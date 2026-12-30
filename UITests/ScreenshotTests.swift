@@ -264,7 +264,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertNotEqual(playerName.label, firstName)
         for words in ["I'm 18 or older, or my parent", "I agree"] { turnOn(words, in: app) }
         saveScreenshot("\(name)-22-entry")
-        XCTAssertTrue(enter.isEnabled)
+        waitUntilEnabled(enter)
         enter.tap()
         XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: patience))
         saveScreenshot("\(name)-23-my-entry")
@@ -286,6 +286,13 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
     }
 
+    /// A button follows a moment after the last letter in a form.
+    @MainActor
+    private func waitUntilEnabled(_ button: XCUIElement) {
+        let isEnabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: button)
+        wait(for: [isEnabled], timeout: patience)
+    }
+
     /// The winner's parent claims the prize.
     @MainActor
     private func claimThePrize(in app: XCUIApplication, name: String) {
@@ -305,9 +312,7 @@ final class ScreenshotTests: XCTestCase {
         let email = app.textFields["Parent or guardian's email"].firstMatch
         email.tap()
         email.typeText("parent@example.com\n")
-        // The button follows a moment after the last letter.
-        let canSend = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
-        wait(for: [canSend], timeout: patience)
+        waitUntilEnabled(send)
         send.tap()
         let code = app.textFields["Code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: patience))
@@ -317,7 +322,7 @@ final class ScreenshotTests: XCTestCase {
         wait(for: [isTyped], timeout: patience)
         saveScreenshot("\(name)-30-code")
         let claim = app.buttons["Claim the prize"].firstMatch
-        XCTAssertTrue(claim.isEnabled)
+        waitUntilEnabled(claim)
         claim.tap()
         XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-31-claimed")
