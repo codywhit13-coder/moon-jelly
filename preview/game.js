@@ -37,6 +37,7 @@ let title = null;
 function loadImages() {
   const names = ["backgrounds/water", "backgrounds/far", "backgrounds/mid", "backgrounds/surface", "backgrounds/sand", "backgrounds/wall", "sprites/impact", "sprites/jelly-crashed", "sprites/bubble", "sprites/puff", "sprites/spark", "sprites/shard"];
   for (let i = 1; i <= 3; i++) names.push(`sprites/rock-lower-${i}`, `sprites/rock-upper-${i}`, ...Ranks.filter(rank => !Premium.LOOKS[rank.color]).map(rank => `sprites/jelly-${rank.color}-${i}`));
+  for (const color in ArmTips) names.push(`sprites/jelly-${color}-crashed`);
   const styled = names.filter(name => /back|rock/.test(name)).flatMap(name => ["moonlight", "kelp", "candy"].map(style => `${name}-${style}.webp`));
   return Promise.all([...names.map(name => `${name}.png`), ...styled].map(async name => { const image = new Image(); image.src = `/assets/${name}`; await image.decode(); images[name.split("/")[1].split(".")[0]] = image; }));
 }
@@ -243,6 +244,9 @@ function draw() {
   }
 }
 
+// The jellies for 50, 75 and 100 points have a second color at the end of each tentacle.
+const ArmTips = { violet: "#ecdfff", pink: "#ffe6f4", pearl: "#f6cf72" };
+
 function drawJelly(y, calm) {
   const isOver = game.phase === "over", velocity = game.jelly.velocity / Config.maxFallSpeed;
   const idle = game.phase === "ready" ? seconds % 1.9 : 9, since = Math.min(sincePulse, idle);
@@ -261,12 +265,12 @@ function drawJelly(y, calm) {
     return points;
   });
   context.lineCap = context.lineJoin = "round";
-  for (const [paint, thick] of [[Ink, 5.2], [isOver ? "#d8e2df" : { turquoise: "#8ff0dc", blue: "#a6d0ff", lime: "#e2f58d", violet: "#cbb4ff", pink: "#ffaad8", pearl: "#fbf6ff" }[color], 2.4]]) {
+  for (const [paint, thick, from = 0] of [[Ink, 5.2], [isOver ? "#d8e2df" : { turquoise: "#8ff0dc", blue: "#a6d0ff", lime: "#e2f58d", violet: "#a685f2", pink: "#f782c2", pearl: "#fbf6ff" }[color], 2.4], ...!isOver && ArmTips[color] ? [[ArmTips[color], 2.4, 6]] : []]) {
     context.strokeStyle = paint; context.lineWidth = thick;
-    for (const points of lines) { context.beginPath(); context.moveTo(...points[0]); points.slice(1).forEach(p => context.lineTo(...p)); context.stroke(); }
+    for (const points of lines) { context.beginPath(); context.moveTo(...points[from]); points.slice(from + 1).forEach(p => context.lineTo(...p)); context.stroke(); }
   }
   context.scale(1 - squash, 1 + squash); context.scale(1, -1);
-  context.drawImage(isOver ? images["jelly-crashed"] : images[`jelly-${color}-${pose}`], -32, -28, 64, 64);
+  context.drawImage(isOver ? images[ArmTips[color] ? `jelly-${color}-crashed` : "jelly-crashed"] : images[`jelly-${color}-${pose}`], -32, -28, 64, 64);
   context.restore();
 }
 

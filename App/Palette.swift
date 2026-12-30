@@ -37,11 +37,21 @@ enum Palette {
         case .turquoise: UIColor(hex: 0x8FF0DC)
         case .blue: UIColor(hex: 0xA6D0FF)
         case .lime: UIColor(hex: 0xE2F58D)
-        case .violet: UIColor(hex: 0xCBB4FF)
-        case .pink: UIColor(hex: 0xFFAAD8)
+        case .violet: UIColor(hex: 0xA685F2)
+        case .pink: UIColor(hex: 0xF782C2)
         case .pearl: UIColor(hex: 0xFBF6FF)
         // Premium jellies have arms of their own. See PremiumLook.
         default: crashedTentacle
+        }
+    }
+
+    /// The jellies for 50, 75 and 100 points have tentacles with a second color at the end.
+    static func tentacleTip(_ color: JellyColor) -> UIColor? {
+        switch color {
+        case .violet: UIColor(hex: 0xECDFFF)
+        case .pink: UIColor(hex: 0xFFE6F4)
+        case .pearl: UIColor(hex: 0xF6CF72)
+        default: nil
         }
     }
 }

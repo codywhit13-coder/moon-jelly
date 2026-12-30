@@ -169,14 +169,20 @@ final class ScreenshotTests: XCTestCase {
         // The preview is between this button and the name of the look. The home screen also says "Skins & themes".
         let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: patience))
-        // An ordinary color stands still there, which shows that the check below can tell.
-        app.buttons["Turquoise jelly"].firstMatch.tap()
-        let plain = app.staticTexts["Turquoise jelly, Sunset reef"].firstMatch
-        XCTAssertTrue(plain.waitForExistence(timeout: patience))
-        Thread.sleep(forTimeInterval: 1)
-        let still = picture(between: done, and: plain)
-        Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertEqual(still, picture(between: done, and: plain))
+        // Ordinary colors stand still there, which also shows that the check below can tell.
+        for name in ["Turquoise", "Violet", "Pink", "Pearl"] {
+            let tile = app.buttons["\(name) jelly"].firstMatch
+            XCTAssertTrue(tile.waitForExistence(timeout: patience), name)
+            for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
+            tile.tap()
+            let plain = app.staticTexts["\(name) jelly, Sunset reef"].firstMatch
+            XCTAssertTrue(plain.waitForExistence(timeout: patience), name)
+            Thread.sleep(forTimeInterval: 1)
+            let still = picture(between: done, and: plain)
+            Thread.sleep(forTimeInterval: 0.7)
+            XCTAssertEqual(still, picture(between: done, and: plain), "\(name) moves.")
+        }
+        saveScreenshot("portrait-50-pearl-mirror")
 
         for (index, (_, name)) in skins.enumerated() {
             let tile = app.buttons["\(name) jelly"].firstMatch
@@ -205,6 +211,19 @@ final class ScreenshotTests: XCTestCase {
             app.launch()
             Thread.sleep(forTimeInterval: 6)
             saveScreenshot("portrait-51-\(skin)")
+            app.terminate()
+        }
+
+        // The rewards for 50, 75 and 100 points.
+        if isPad { XCUIDevice.shared.orientation = .portrait }
+        for (index, color) in ["violet", "pink", "pearl"].enumerated() {
+            app.launchArguments = [
+                "-runsSinceAd", "0", "-bestScore", "200", "-jellyColor", color, "-autoplay", "500",
+                "-place", "\(index)", "-reefStyle", "sunset",
+            ]
+            app.launch()
+            Thread.sleep(forTimeInterval: 6)
+            saveScreenshot("portrait-52-\(color)")
             app.terminate()
         }
     }

@@ -9,9 +9,9 @@ const JELLY_COLORS = {
   turquoise: { light: "#c9fff0", base: "#45d3c4", shade: "#158f97", arm: "#8ff0dc" },
   blue: { light: "#d7eeff", base: "#5b9df0", shade: "#2b56b8", arm: "#a6d0ff" },
   lime: { light: "#fbffc9", base: "#b5dc4c", shade: "#5f9a2b", arm: "#e2f58d" },
-  violet: { light: "#ecdfff", base: "#9b78ec", shade: "#5a36b4", arm: "#cbb4ff" },
-  pink: { light: "#ffdcf0", base: "#f268b2", shade: "#b52a80", arm: "#ffaad8" },
-  pearl: { light: "#ffffff", base: "#e6def9", shade: "#9c8fd6", arm: "#fbf6ff" },
+  violet: { light: "#ecdfff", base: "#9b78ec", shade: "#5a36b4", arm: "#a685f2", tip: "#ecdfff", trim: "#d9c6ff", iris: "#7a4fe0" },
+  pink: { light: "#ffdcf0", base: "#f268b2", shade: "#b52a80", arm: "#f782c2", tip: "#ffe6f4", trim: "#ffc4e2", iris: "#c02c86" },
+  pearl: { light: "#ffffff", base: "#e6def9", shade: "#9c8fd6", arm: "#fbf6ff", tip: "#f6cf72", trim: "#f6cf72", iris: "#6f62c4" },
 };
 const CRASHED = { light: "#f4f6f1", base: "#bccbc9", shade: "#7d9198", arm: "#d8e2df" };
 const RANKS = [["drifter", "turquoise"], ["ripple", "blue"], ["current", "lime"], ["tide", "violet"], ["undertow", "pink"], ["moon", "pearl"]];
@@ -397,7 +397,8 @@ const POSES = [
   { half: 15.4, top: 20, rim: 11.8, low: -12, flare: -2 },
   { half: 18.4, top: 15.6, rim: 20, low: -6.5, flare: 3.4 },
 ];
-function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
+// Colors with a `design` are rewards for high scores, and have more to look at.
+function drawJelly(c, paint, pose, { crashed = false, still = false, design = null } = {}) {
   c.translate(JELLY.size / 2, JELLY.centerY);
   const { half, top, rim, low, flare } = pose;
   // The game draws moving tentacles behind the bell. Pictures that stand still get their own.
@@ -408,7 +409,9 @@ function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
       return { width: 2.4, points };
     });
     inkedLines(c, lines, paint.arm, INK, 1.4);
+    if (paint.tip) inkedLines(c, lines.map(line => ({ ...line, points: line.points.slice(8) })), paint.tip, paint.tip, 0);
   }
+  if (design) drawFrill(c, paint, pose, design);
 
   const bell = new Path2D(), scallops = 5;
   bell.moveTo(-rim, low);
@@ -419,7 +422,8 @@ function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
     bell.bezierCurveTo(from + 0.6, low - 5.4 + lift, to - 0.6, low - 5.4 + lift, to, low);
   }
   bell.closePath();
-  inked(c, bell, gradient(c, 0, top, 0, low - 5, [[0, paint.light], [0.34, paint.base], [0.78, paint.base], [1, paint.shade]]), 2.2, () => {
+  if (design) drawDesign(c, bell, paint, pose, design);
+  else inked(c, bell, gradient(c, 0, top, 0, low - 5, [[0, paint.light], [0.34, paint.base], [0.78, paint.base], [1, paint.shade]]), 2.2, () => {
     // Shadow side, carved.
     c.fillStyle = paint.shade; c.globalAlpha = 0.55; c.beginPath(); c.moveTo(-30, 30); c.quadraticCurveTo(-half * 0.2, 0, -half * 0.75, low - 8); c.lineTo(-30, low - 8); c.fill(); c.globalAlpha = 1;
     for (let i = 0; i < 5; i++) gouge(c, -half * 1.05, low + 3 + i * 4, 8.6 - i, 0.25, 0.7);
@@ -433,6 +437,7 @@ function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
   });
 
   const faceY = (top + low) / 2 - 5.4;
+  if (design && !crashed) { drawBrightFace(c, paint, faceY, half); return; }
   c.fillStyle = "#ff8f7a"; c.fill(circle(-4.4, faceY - 3.2, 2.7, 1.8)); c.fill(circle(Math.min(13, half - 3.9), faceY - 3.2, 2.1, 1.8));
   c.strokeStyle = c.fillStyle = INK;
   for (const eye of [0, 8.6]) {
@@ -446,6 +451,91 @@ function drawJelly(c, paint, pose, { crashed = false, still = false } = {}) {
   c.lineWidth = 1.6; c.beginPath();
   if (crashed) c.ellipse(4.6, faceY - 4.8, 1.8, 1.4, 0, 0, Math.PI * 2); else c.arc(4.6, faceY - 2.4, 2.5, Math.PI * 1.12, Math.PI * 1.88);
   c.stroke();
+}
+
+// MARK: Reward jellies: a wave at 50, blossoms at 75 and the moon at 100
+
+const DESIGNS = { violet: "wave", pink: "blossom", pearl: "moon" };
+
+// A second, softer skirt that peeks out below the bell.
+function drawFrill(c, paint, { rim, low, flare }, design) {
+  const folds = design === "blossom" ? 6 : 4, wide = rim * 0.9, drop = design === "blossom" ? 7.6 : 6.8, frill = new Path2D();
+  frill.moveTo(-wide, low + 3); frill.lineTo(wide, low + 3);
+  for (let i = 0; i <= folds; i++) {
+    const x = wide - i * 2 * wide / folds, y = low - drop + Math.abs(x) / wide * (flare * 0.7 + 1.6);
+    if (i === 0) frill.lineTo(x, y); else frill.quadraticCurveTo(x + wide / folds, y - 5.4, x, y);
+  }
+  frill.closePath();
+  inked(c, frill, gradient(c, 0, low, 0, low - drop - 3, [[0, paint.shade], [0.5, paint.base], [1, paint.light]]), 1.7, () => {
+    c.strokeStyle = paint.shade; c.lineWidth = 0.7; c.globalAlpha = 0.6;
+    for (let i = 1; i < folds; i++) { const x = wide - i * 2 * wide / folds; c.beginPath(); c.moveTo(x * 0.9, low); c.lineTo(x, low - drop + 1); c.stroke(); }
+    c.globalAlpha = 1;
+  });
+}
+function blossom(c, x, y, size, turn, paint, heart) {
+  const petal = i => { const a = turn + i * Math.PI * 2 / 5, at = (away, off) => [x + Math.cos(a + off) * size * away, y + Math.sin(a + off) * size * away], path = new Path2D(); path.moveTo(x, y); path.bezierCurveTo(...at(0.5, 0.75), ...at(1.05, 0.55), ...at(1, 0.16)); path.lineTo(...at(0.84, 0)); path.lineTo(...at(1, -0.16)); path.bezierCurveTo(...at(1.05, -0.55), ...at(0.5, -0.75), x, y); return path; };
+  for (let i = 0; i < 5; i++) { c.strokeStyle = heart; c.lineWidth = 1; c.stroke(petal(i)); }
+  for (let i = 0; i < 5; i++) { c.fillStyle = paint; c.fill(petal(i)); }
+  c.strokeStyle = heart; c.lineWidth = size * 0.09;
+  for (let i = 0; i < 5; i++) { const a = turn + i * Math.PI * 2 / 5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * size * 0.5, y + Math.sin(a) * size * 0.5); c.stroke(); }
+  c.fillStyle = "#ffd36e"; c.fill(circle(x, y, size * 0.2));
+}
+function drawDesign(c, bell, paint, { half, top, rim, low }, design) {
+  const tall = top - low, at = (x, y) => [x * half, low + y * tall];
+  inked(c, bell, gradient(c, 0, top, 0, low - 5, [[0, paint.light], [0.42, paint.base], [0.8, paint.base], [1, paint.shade]]), 0, () => {
+    // Light shines through from the inside.
+    const lit = (x, y, radius, color) => { const [a, b] = at(x, y), g = c.createRadialGradient(a, b, 0, a, b, radius); g.addColorStop(0, color); g.addColorStop(1, color.slice(0, 7) + "00"); c.fillStyle = g; c.fillRect(-32, -32, 64, 64); };
+    if (design === "wave") {
+      lit(0.35, 0.95, 20, paint.light + "ee");
+      // The wave rises on the left and curls over the face.
+      const wave = new Path2D(); wave.moveTo(-40, -30);
+      wave.lineTo(...at(-1.3, 0.5)); wave.bezierCurveTo(...at(-0.9, 0.72), ...at(-0.42, 0.93), ...at(0.08, 0.85)); wave.bezierCurveTo(...at(0.42, 0.8), ...at(0.56, 0.66), ...at(0.38, 0.57));
+      wave.bezierCurveTo(...at(0.4, 0.66), ...at(0.14, 0.71), ...at(-0.1, 0.62)); wave.bezierCurveTo(...at(-0.42, 0.53), ...at(-0.46, 0.25), ...at(-0.3, -0.2)); wave.closePath();
+      c.fillStyle = gradient(c, -half, 0, half * 0.5, 0, [[0, "#4b2aa6"], [1, "#7c56dc"]]); c.fill(wave);
+      c.save(); c.clip(wave); c.strokeStyle = "#a88af4"; c.lineWidth = 1.15;
+      for (const [shift, reach] of [[0, 0.14], [0.17, -0.02], [0.34, -0.2]]) { c.beginPath(); c.moveTo(...at(-0.52 - shift, -0.1)); c.bezierCurveTo(...at(-0.66 - shift, 0.36), ...at(-0.5 - shift * 0.8, 0.66 - shift * 0.2), ...at(reach, 0.76 - shift * 0.2)); c.stroke(); }
+      c.restore();
+      // Foam along the crest.
+      c.strokeStyle = "#ffffff"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(...at(-1.2, 0.42)); c.bezierCurveTo(...at(-0.9, 0.72), ...at(-0.42, 0.93), ...at(0.08, 0.85)); c.bezierCurveTo(...at(0.42, 0.8), ...at(0.56, 0.66), ...at(0.38, 0.57)); c.stroke();
+      c.fillStyle = "#ffffff"; for (const [x, y, r] of [[-0.6, 0.71, 1.1], [-0.36, 0.81, 1.5], [-0.08, 0.86, 1.8], [0.2, 0.82, 2], [0.42, 0.72, 1.9], [0.44, 0.61, 1.4], [0.33, 0.56, 1], [0.64, 0.78, 0.85], [0.7, 0.62, 0.6], [0.42, 0.89, 0.6]]) c.fill(circle(...at(x, y), r));
+      c.fillStyle = paint.light; gouge(c, ...at(-0.1, 0.07), half * 0.95, 0.04, 0.55, 0.8);
+    } else if (design === "blossom") {
+      lit(0.3, 0.3, 17, "#ff9ccfcc");
+      // The current that carries the blossoms.
+      for (const [x, y, reach, color, width] of [[-1.1, 0.12, 0, "#c93a8f", 1.5], [-1.1, 0.27, 0.05, "#d9489b", 1.3], [-1.05, 0.45, 0.1, "#ffc4e2", 1.1]]) { c.strokeStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(...at(x, y)); c.bezierCurveTo(...at(-0.7, y + 0.34), ...at(-0.1 + reach, y + 0.6), ...at(1.05, y + 0.4 + reach)); c.stroke(); }
+      blossom(c, ...at(-0.34, 0.66), 6.2, 0.5, "#fff4fa", "#d14b98"); blossom(c, ...at(0.38, 0.74), 4.2, 1.1, "#ffe0f0", "#d14b98"); blossom(c, ...at(-0.74, 0.3), 3.6, 0.1, "#ffe0f0", "#d14b98");
+      c.fillStyle = "#fff4fa"; for (const [x, y, turn] of [[0.03, 0.93, 0.6], [0.8, 0.56, -0.9], [-0.5, 0.1, 0.3]]) c.fill(circle(...at(x, y), 1.5, 0.85, turn));
+    } else {
+      // Mother of pearl.
+      for (const [x, y, radius, color] of [[-0.7, 0.35, 13, "#c9b8ff"], [-0.35, 0.95, 12, "#ffcfe6"], [0.75, 0.75, 13, "#bff3ec"], [0.8, 0.1, 12, "#ffd9e8"], [-0.2, 0.05, 11, "#c4ecff"], [0.25, 0.55, 10, "#fffbe6"]]) lit(x, y, radius, color);
+      c.strokeStyle = "#ffffff"; c.globalAlpha = 0.75; c.lineWidth = 0.9; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(...at(-1.02, 0.12 + i * 0.15)); c.bezierCurveTo(...at(-0.72, 0.42 + i * 0.13), ...at(-0.5, 0.4 + i * 0.15), ...at(-0.34, 0.24 + i * 0.13)); c.stroke(); } c.globalAlpha = 1;
+      // A crescent and stars in gold.
+      const [x, y] = at(-0.22, 0.7), moon = new Path2D(); moon.arc(x, y, 5.1, 0.75, Math.PI * 2 - 0.35); moon.quadraticCurveTo(x - 2.6, y - 0.6, x + Math.cos(0.75) * 5.1, y + Math.sin(0.75) * 5.1); moon.closePath();
+      inked(c, moon, gradient(c, x, y + 5, x, y - 5, [[0, "#fff0b0"], [0.5, "#f6cf72"], [1, "#d99a3a"]]), 0.9, null, "#a8702a");
+      const star = (x, y, r) => { const s = new Path2D(); s.moveTo(x, y + r); for (const [a, b] of [[r, 0], [0, -r], [-r, 0], [0, r]]) s.quadraticCurveTo(x, y, x + a, y + b); inked(c, s, "#f6c860", 0.5, null, "#a8702a"); };
+      star(...at(0.26, 0.75), 3.2); star(...at(0.62, 0.62), 2.3); star(...at(-0.7, 0.5), 2.2);
+    }
+    // Shadow side, carved.
+    c.fillStyle = paint.shade; c.globalAlpha = design === "moon" ? 0.28 : 0.35; c.beginPath(); c.moveTo(-30, 30); c.quadraticCurveTo(-half * 0.5, 0, -half * 0.85, low - 8); c.lineTo(-30, low - 8); c.fill(); c.globalAlpha = 1;
+    // A bright rim inside the outline, and a gleam on the sunny side.
+    c.strokeStyle = paint.trim; c.lineWidth = design === "moon" ? 5.6 : 4.8; c.stroke(bell);
+    if (design === "moon") { c.strokeStyle = "#b67a2c"; c.lineWidth = 0.6; c.save(); c.translate(0, (top + low) / 2); c.scale(0.855, 0.87); c.translate(0, -(top + low) / 2); c.stroke(bell); c.restore(); }
+    c.fillStyle = "#ffffff"; gouge(c, half * 0.42, top - 4.4, 10.5, -0.98, 1, 1.9); c.fill(circle(half * 0.27, top - 3.4, 0.9));
+  });
+  c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke(bell);
+  // Pearls hang where the scallops meet.
+  if (design === "moon") for (let i = 0; i <= 5; i++) { const x = -rim + i * 2 * rim / 5; inked(c, circle(x * 0.98, low - 0.4, 1.75), "#fffdf6", 1.1, () => { c.fillStyle = "#d9cdf2"; c.fill(circle(x * 0.98 - 0.7, low - 1.3, 1.1)); }); }
+}
+// Big eyes with a colored glow.
+function drawBrightFace(c, paint, faceY, half) {
+  const blush = (x, wide) => { const g = c.createRadialGradient(x, 0, 0, x, 0, wide); g.addColorStop(0, "#ff7d8ce6"); g.addColorStop(0.55, "#ff7d8cb0"); g.addColorStop(1, "#ff7d8c00"); c.save(); c.translate(0, faceY - 3.3); c.scale(1, 0.68); c.fillStyle = g; c.fill(circle(x, 0, wide)); c.restore(); };
+  blush(-4.2, 3.1); blush(Math.min(12, half - 5.4), 2.2);
+  for (const eye of [0, 8.6]) {
+    const shape = circle(eye, faceY + 0.5, 2.95, 3.6);
+    inked(c, shape, "#1d0a26", 0, () => { c.fillStyle = paint.iris; c.fill(circle(eye, faceY - 1.9, 2.5, 2.1)); c.fillStyle = paint.light; c.globalAlpha = 0.55; c.fill(circle(eye, faceY - 2.8, 1.5, 0.9)); c.globalAlpha = 1; });
+    c.fillStyle = "#ffffff"; c.fill(circle(eye + 0.95, faceY + 1.9, 1.3)); c.fill(circle(eye - 1, faceY - 0.7, 0.6));
+  }
+  c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.arc(4.6, faceY - 2.4, 2.5, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
 }
 
 // MARK: Effects
@@ -589,6 +679,11 @@ function drawView(c, pictures) {
 
 // MARK: List of files
 
+// Almost gray, for a jelly that has crashed.
+function faded(image) {
+  const copy = document.createElement("canvas"); copy.width = image.width; copy.height = image.height;
+  const c = copy.getContext("2d"); c.filter = "saturate(0.3) brightness(1.05)"; c.drawImage(image, 0, 0); return copy;
+}
 function allPictures() {
   const files = [
     ["backgrounds/water.png", picture(SKY.width, SKY.top - SKY.bottom, 3, drawWater)],
@@ -604,9 +699,10 @@ function allPictures() {
     files.push([`sprites/rock-lower-${i}.png`, picture(ROCK.width + ROCK.pad * 2, ROCK.height, 4, c => drawRock(c, i * 37, true))]);
     files.push([`sprites/rock-upper-${i}.png`, picture(ROCK.width + ROCK.pad * 2, ROCK.height, 4, c => drawRock(c, i * 53 + 5, false))]);
   }
-  for (const [name, paint] of Object.entries(JELLY_COLORS)) POSES.forEach((pose, i) => files.push([`sprites/jelly-${name}-${i + 1}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, pose))]));
-  for (const [name, paint] of Object.entries(JELLY_COLORS)) files.push([`ui/portrait-${name}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, POSES[0], { still: true }))]);
+  for (const [name, paint] of Object.entries(JELLY_COLORS)) POSES.forEach((pose, i) => files.push([`sprites/jelly-${name}-${i + 1}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, pose, { design: DESIGNS[name] }))]));
+  for (const [name, paint] of Object.entries(JELLY_COLORS)) files.push([`ui/portrait-${name}.png`, picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, paint, POSES[0], { still: true, design: DESIGNS[name] }))]);
   files.push(["sprites/jelly-crashed.png", picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, CRASHED, POSES[0], { crashed: true }))]);
+  for (const [name, design] of Object.entries(DESIGNS)) files.push([`sprites/jelly-${name}-crashed.png`, faded(picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, JELLY_COLORS[name], POSES[0], { crashed: true, design })))]);
   for (const name in effects) files.push([`sprites/${name}.png`, picture(EFFECT, EFFECT, 6, effects[name])]);
   RANKS.forEach(([name], i) => files.push([`ui/seal-${name}.png`, picture(SEAL, SEAL, 5, c => drawSeal(c, i))]));
   for (const [name, ...paint] of [["main", "#45d3c4", "#d5fff0", "#1fa39f"], ["plain", "#ffe3b8", "#fffaf0", "#f0a67f"]])

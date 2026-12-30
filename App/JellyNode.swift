@@ -25,6 +25,7 @@ final class JellyNode: SKNode {
     private let body = SKSpriteNode()
     private let tentacleEdges = SKShapeNode()
     private let tentacles = SKShapeNode()
+    private let tentacleTips = SKShapeNode()
     /// Takes the place of the drawings above while a premium color is worn.
     private let premium = PremiumJelly()
     private(set) var premiumLook: PremiumLook?
@@ -42,8 +43,9 @@ final class JellyNode: SKNode {
         body.anchorPoint = CGPoint(x: 0.5, y: Art.jellyCenter / Art.jellySize)
         body.zPosition = 0.3
         tentacles.zPosition = 0.1
+        tentacleTips.zPosition = 0.15
         tentacleEdges.strokeColor = Palette.ink
-        for (node, width) in [(tentacleEdges, 5.2), (tentacles, 2.4)] {
+        for (node, width) in [(tentacleEdges, 5.2), (tentacles, 2.4), (tentacleTips, 2.4)] {
             node.lineWidth = width
             node.lineCap = .round
             node.lineJoin = .round
@@ -62,7 +64,6 @@ final class JellyNode: SKNode {
 
     func drawPictures(scale: Double) {
         self.scale = scale
-        crashedPicture = picture("jelly-crashed")
         drawPoses()
     }
 
@@ -75,12 +76,15 @@ final class JellyNode: SKNode {
 
     private func drawPoses() {
         premium.isHidden = premiumLook == nil
-        for node in [body, tentacles, tentacleEdges] { node.isHidden = premiumLook != nil }
+        for node in [body, tentacles, tentacleTips, tentacleEdges] { node.isHidden = premiumLook != nil }
         if let premiumLook {
             premium.wear(premiumLook, named: color.rawValue, scale: scale)
             poses = []
             return
         }
+        let tip = Palette.tentacleTip(color)
+        tentacleTips.strokeColor = tip ?? .clear
+        crashedPicture = picture(tip == nil ? "jelly-crashed" : "jelly-\(color.rawValue)-crashed")
         poses = (1...3).map { picture("jelly-\(color.rawValue)-\($0)") }
     }
 
@@ -153,11 +157,15 @@ final class JellyNode: SKNode {
         }
         tentacles.strokeColor = hasCrashed ? Palette.crashedTentacle : Palette.tentacle(color)
         let path = CGMutablePath()
+        let tips = CGMutablePath()
         for line in Self.tentacles(lift: motion.lift, time: time, narrowing: 1 - squash, steps: 8) {
             path.addLines(between: line)
+            tips.addLines(between: Array(line.suffix(4)))
         }
         tentacleEdges.path = path
         tentacles.path = path
+        tentacleTips.isHidden = hasCrashed || Palette.tentacleTip(color) == nil
+        if !tentacleTips.isHidden { tentacleTips.path = tips }
     }
 
     /// The points of each tentacle, from the top down.
