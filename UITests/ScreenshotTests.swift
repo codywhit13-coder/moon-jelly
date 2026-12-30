@@ -264,8 +264,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertNotEqual(playerName.label, firstName)
         for words in ["I'm 18 or older, or my parent", "I agree"] { turnOn(words, in: app) }
         saveScreenshot("\(name)-22-entry")
-        waitUntilEnabled(enter)
-        enter.tap()
+        submit(enter)
         XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: patience))
         saveScreenshot("\(name)-23-my-entry")
         app.buttons["Official rules and eligibility"].firstMatch.tap()
@@ -286,11 +285,20 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
     }
 
-    /// A button follows a moment after the last letter in a form.
+    /// Taps the button of a form. It turns on a moment after the last letter, and on iPad the whole form slides up to
+    /// make room for the keyboard, so a tap that comes too early would miss it.
     @MainActor
-    private func waitUntilEnabled(_ button: XCUIElement) {
+    private func submit(_ button: XCUIElement) {
         let isEnabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: button)
         wait(for: [isEnabled], timeout: patience)
+        var last = CGRect.null
+        for _ in 0..<20 where button.frame != last {
+            last = button.frame
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertEqual(button.frame, last, "The button does not stand still.")
+        XCTAssertTrue(button.isHittable)
+        button.tap()
     }
 
     /// The winner's parent claims the prize.
@@ -312,8 +320,7 @@ final class ScreenshotTests: XCTestCase {
         let email = app.textFields["Parent or guardian's email"].firstMatch
         email.tap()
         email.typeText("parent@example.com\n")
-        waitUntilEnabled(send)
-        send.tap()
+        submit(send)
         let code = app.textFields["Code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: patience))
         code.tap()
@@ -322,8 +329,8 @@ final class ScreenshotTests: XCTestCase {
         wait(for: [isTyped], timeout: patience)
         saveScreenshot("\(name)-30-code")
         let claim = app.buttons["Claim the prize"].firstMatch
-        waitUntilEnabled(claim)
-        claim.tap()
+        submit(claim)
+        saveScreenshot("\(name)-30-tapped")
         XCTAssertTrue(text("The prize is claimed", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-31-claimed")
         app.terminate()
