@@ -104,7 +104,6 @@ final class Scenery: SKNode {
     var sign: (name: String, alpha: Double)? { living.sign }
 
     func restart(isNewRun: Bool) { living.restart(isNewRun: isNewRun) }
-    func startle() { living.startle() }
 
     func advance(by passed: Double, moment: LivingReef.Moment) {
         living.advance(by: passed, moment: moment)

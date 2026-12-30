@@ -53,7 +53,7 @@ function input() {
   if (!couldPlay) return;
   sincePulse = 0; sinceCrash = 9; fall = 0;
   if (isStart && game.score === 0 && wasOver) Living.restart(true);
-  wasOver = false; Living.startle();
+  wasOver = false;
   if (calmQuery.matches) return;
   if (premiumSkin()) return Premium.pulse(Config.jellyX, jellyY(), color);
   for (let i = 0; i < 2; i++) emit("puff", { x: random(-9, 5), y: -15, vx: random(-90, -40), vy: random(-90, -40), size: random(9, 13), life: 0.42, grow: 0.7 });

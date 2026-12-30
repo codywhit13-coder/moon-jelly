@@ -86,8 +86,6 @@ final class LivingReef: SKNode {
     private var signAge = LivingReef.signTime
     private var flow = 0.0
     private var lookY = Config.playHeight / 2
-    /// From 0 to 1 just after a tap. It scatters the fish.
-    private var alarm = 0.0
     /// `way` is 1 when it swims to the right, and -1 to the left.
     private var whaleState: (x: Double, y: Double, size: Double, way: Double)?
     private var turtleState: (x: Double, y: Double, way: Double)?
@@ -457,14 +455,13 @@ final class LivingReef: SKNode {
     }
 
     private func moveAnimals(by passed: Double, speed: Double) {
-        alarm *= exp(-passed * 1.8)
         for index in schools.indices {
             if schools[index].wait > 0 {
                 schools[index].wait -= passed
                 continue
             }
             let school = schools[index]
-            schools[index].x += (school.way * school.pace * (1 + alarm * 2.4) - speed * school.depth) * passed
+            schools[index].x += (school.way * school.pace - speed * school.depth) * passed
             if !(-130...490).contains(schools[index].x) {
                 for fish in school.fish { fish.node.removeFromParent() }
                 schools[index] = makeSchool(isNear: school.isNear, isOnScreen: false)
@@ -492,14 +489,13 @@ final class LivingReef: SKNode {
     }
 
     private func drawAnimals(time: Double) {
-        let open = 1 + alarm * 0.9
         for school in schools {
             let middle = school.y + sin(time * 0.5 + school.phase) * 16 + tilt * (school.isNear ? Self.nearTilt : 6)
             for fish in school.fish {
-                let flick = sin(time * (9 + alarm * 10) + fish.phase)
+                let flick = sin(time * 9 + fish.phase)
                 fish.node.isHidden = school.wait > 0
-                let x: Double = school.x + fish.dx * open + sin(time * 0.8 + fish.phase) * 5
-                let y: Double = middle + fish.dy * open + sin(time * 1.1 + fish.phase) * 4
+                let x: Double = school.x + fish.dx + sin(time * 0.8 + fish.phase) * 5
+                let y: Double = middle + fish.dy + sin(time * 1.1 + fish.phase) * 4
                 fish.node.position = CGPoint(x: x, y: y)
                 fish.node.zRotation = flick * 0.09
                 fish.node.xScale = school.way * (1 - 0.08 * flick)
@@ -549,8 +545,6 @@ final class LivingReef: SKNode {
         for layer in layers { layer.clear() }
     }
 
-    func startle() { alarm = min(1, alarm + 0.45) }
-
     func advance(by passed: Double, moment: Moment) {
         signAge += passed
         let newPlace = Self.forcedPlace ?? (moment.isRunning ? Place.reached(by: moment.score) : place)
@@ -561,10 +555,7 @@ final class LivingReef: SKNode {
             if moment.isCalm { for layer in layers { layer.clear() } }
         }
         darkness += (Self.darkness(in: place) - darkness) * (1 - exp(-passed * 0.7))
-        guard !moment.isCalm else {
-            alarm = 0
-            return
-        }
+        guard !moment.isCalm else { return }
         lookY += (moment.jellyY - lookY) * (1 - exp(-passed * 3))
         flow += (min(1, moment.speed / Config.endSpeed) - flow) * (1 - exp(-passed))
         moveAnimals(by: passed, speed: moment.speed)

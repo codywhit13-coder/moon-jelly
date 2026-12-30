@@ -55,17 +55,16 @@ const Living = (() => {
 
   // MARK: Animals
 
-  let schools = [], whale = null, turtle = null, startled = 0;
+  let schools = [], whale = null, turtle = null;
   function newSchool(depth, anywhere) {
     const way = Math.random() < 0.7 ? 1 : -1, near = depth > 0.2;
     return { depth, way, near, x: anywhere ? random(40, 340) : way > 0 ? -90 : 450, y: random(190, 480), pace: random(near ? 26 : 14, near ? 40 : 22), wait: anywhere ? 0 : random(0, 5), phase: random(0, 6),
       fish: Array.from({ length: near ? 11 : 20 }, () => ({ dx: random(-1, 1) * (near ? 46 : 58), dy: random(-1, 1) * (near ? 20 : 24), size: random(near ? 7 : 4, near ? 10 : 6), phase: random(0, 6) })) };
   }
   function moveAnimals(passed, speed) {
-    startled *= Math.exp(-passed * 1.8);
     schools = schools.map(school => {
       if (school.wait > 0) { school.wait -= passed; return school; }
-      school.x += (school.way * school.pace * (1 + startled * 2.4) - speed * school.depth) * passed;
+      school.x += (school.way * school.pace - speed * school.depth) * passed;
       return school.x < -130 || school.x > 490 ? newSchool(school.depth) : school;
     });
     // During a run they come toward the jelly. Before it they swim along.
@@ -77,10 +76,10 @@ const Living = (() => {
   }
   function drawSchool(c, { x, y, way, near, fish, phase, wait }, time) {
     if (wait > 0) return;
-    const name = near ? "fish-near" : "fish-far", image = picture(name), [width, height] = SIZES[name], open = 1 + startled * 0.9;
+    const name = near ? "fish-near" : "fish-far", image = picture(name), [width, height] = SIZES[name];
     for (const { dx, dy, size, phase: beat } of fish) {
-      const s = size / (near ? 10 : 7), flick = Math.sin(time * (9 + startled * 10) + beat);
-      put(c, image, x + dx * open + Math.sin(time * 0.8 + beat) * 5, y + Math.sin(time * 0.5 + phase) * 16 + dy * open + Math.sin(time * 1.1 + beat) * 4, width * s * (1 - 0.08 * flick), height * s, { alpha: near ? 1 : 0.62, turn: flick * 0.09, isMirrored: way < 0 });
+      const s = size / (near ? 10 : 7), flick = Math.sin(time * 9 + beat);
+      put(c, image, x + dx + Math.sin(time * 0.8 + beat) * 5, y + Math.sin(time * 0.5 + phase) * 16 + dy + Math.sin(time * 1.1 + beat) * 4, width * s * (1 - 0.08 * flick), height * s, { alpha: near ? 1 : 0.62, turn: flick * 0.09, isMirrored: way < 0 });
     }
   }
   function drawWhale(c, time) {
@@ -180,5 +179,5 @@ const Living = (() => {
   const go = index => { forced = index; restart(true); };
   restart(false);
   const meet = () => { whale = { x: 210, y: 350, size: 1, way: -1 }; turtle = { x: 250, y: 250, way: -1 }; };
-  return { load, meet, update, drawBack, drawFront, restart, go, places: PLACES, startle: () => { startled = Math.min(1, startled + 0.45); }, sign: () => sign < 2.4 ? { name: PLACES[place], alpha: ease(clamp(sign / 0.35)) * ease(clamp((2.4 - sign) / 0.6)) } : null };
+  return { load, meet, update, drawBack, drawFront, restart, go, places: PLACES, sign: () => sign < 2.4 ? { name: PLACES[place], alpha: ease(clamp(sign / 0.35)) * ease(clamp((2.4 - sign) / 0.6)) } : null };
 })();
