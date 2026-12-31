@@ -83,15 +83,14 @@ struct ClaimView: View {
                 .focused($isTyping)
                 // An empty prompt also hides the title from VoiceOver.
                 .accessibilityLabel(title)
-                .font(.body)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 46)
                 .background {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(.white)
-                        .strokeBorder(Color(uiColor: Palette.ink), lineWidth: 2.5)
+                        .strokeBorder(Color(uiColor: Palette.bark), lineWidth: 2)
                 }
             Hint(hint)
         }

@@ -147,7 +147,8 @@ function resize() {
   // Points of the real screen, and the room under the home menu. Short iPads need a little more for the banner.
   const unit = Math.min(width / Config.playWidth, height / Config.playHeight), inset = width === 375 ? 6 : width === 440 ? 34 : 20, margin = (height - Config.playHeight * unit) / 2;
   screenBox.style.setProperty("--p", `${fit}px`); screenBox.style.setProperty("--inset", `${inset * fit}px`);
-  screenBox.style.setProperty("--below", `${Math.max(56 * unit, adsOn() ? inset + 64 - margin : 0) * fit}px`);
+  screenBox.style.setProperty("--below", `${(adsOn() ? inset + 64 : Math.max(20, inset + 6)) * fit}px`);
+  screenBox.style.setProperty("--above", `${margin * fit}px`); screenBox.style.setProperty("--head", `${((width === 440 ? 62 : width === 375 ? 8 : 24) + 2 * unit) * fit}px`);
   screenBox.style.setProperty("--u", `${Math.min(width / Config.playWidth, height / Config.playHeight) * fit}px`);
   canvas.width = Math.max(1, Math.round(width * fit * ratio));
   canvas.height = Math.max(1, Math.round(height * fit * ratio));
@@ -177,11 +178,12 @@ function centered(image, x, y, size, turn = 0) {
   context.save(); context.translate(x, y); context.rotate(turn); context.scale(1, -1);
   context.drawImage(image, -size / 2, -size / 2, size, size); context.restore();
 }
-function outlined(text, x, y, size, fill = Paper, edge = size * 0.24) {
+const Words = 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif';
+function outlined(text, x, y, size, fill = Paper, edge = size * 0.24, { font = '"Potta One"', weight = 400, ink = Ink, drop = size * 0.05 } = {}) {
   context.save(); context.translate(x, y); context.scale(1, -1);
-  context.font = `${size}px "Potta One"`; context.textAlign = "center"; context.textBaseline = "middle"; context.lineJoin = "round";
-  context.strokeStyle = Ink; context.lineWidth = edge; context.strokeText(text, 0, 0);
-  context.translate(0, size * 0.05); context.strokeText(text, 0, 0); context.translate(0, -size * 0.05);
+  context.font = `${weight} ${size}px ${font}`; context.textAlign = "center"; context.textBaseline = "middle"; context.lineJoin = "round";
+  context.strokeStyle = context.fillStyle = ink; context.lineWidth = edge; context.strokeText(text, 0, 0);
+  context.translate(0, drop); context.strokeText(text, 0, 0); context.fillText(text, 0, 0); context.translate(0, -drop);
   context.fillStyle = fill; context.fillText(text, 0, 0); context.restore();
 }
 
@@ -230,10 +232,10 @@ function draw() {
 
   if (game.phase === "running" || (game.phase === "over" && !game.canRestart)) {
     const pop = calm ? 1 : 1 + 0.32 * Math.exp(-sincePoint * 11);
-    outlined(String(game.score), Config.playWidth / 2, Config.playHeight - 40, 50 * pop);
+    outlined(String(game.score), Config.playWidth / 2, Config.playHeight - 40, 52 * pop, "#fff", 6, { font: Words, weight: 900, ink: "#3b2219", drop: 4 });
     const next = nextRank(game.score);
-    if (next && !paused) outlined(`${next.name} at ${next.score}`, Config.playWidth / 2, Config.playHeight - 78, 17, "#ffd9a3", 5);
-    const sign = Living.sign();
+    if (next && !paused) outlined(`${next.name} at ${next.score}`, Config.playWidth / 2, Config.playHeight - 78, 16, "#ffd9a3", 4.8, { font: Words, weight: 700 });
+    const sign = !paused && Living.sign();
     if (sign) { context.globalAlpha = sign.alpha; outlined(sign.name, Config.playWidth / 2, Config.playHeight - 112, 25, "#8ff5df", 6); context.globalAlpha = 1; }
   }
   for (const item of popups) {
@@ -282,10 +284,10 @@ const Menus = {
     return `<img class="title" src="${title.picture}" alt="${title.name}">
       <button class="contest" data-sheet="leaderboard">${contestBanner(true)}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
       <div class="row"><button class="rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b>${best ? ` <small>Best ${best}</small>` : ""}${next ? `<br><small>Next: ${next.name} at ${next.score}</small>` : ""}</span></span></button>${gear}</div>
-      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>`;
+      <div class="row"><button class="gold" data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>`;
   },
   playing: () => `<button class="pause" data-action="pause" aria-label="Pause"><span><i></i><i></i></span></button>`,
-  paused: () => `<div class="card" style="align-self:flex-end; margin-top:calc(92 * var(--u)); width:calc(180 * var(--u))"><div><h2>Paused</h2></div></div><div class="space"></div><div class="buttons"><button class="wide main" data-action="play"><span>Keep swimming</span></button>
+  paused: () => `<div class="card" style="align-self:flex-end; margin-top:calc(92 * var(--u)); width:calc(180 * var(--u)); padding:calc(13 * var(--u)) 0 calc(18 * var(--u))"><div><h2>Paused</h2></div></div><div class="space"></div><div class="buttons"><button class="wide main" data-action="play"><span>Keep swimming</span></button>
       <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="settings"><span>Settings</span></button></div></div>`,
   gameOver() {
     const next = nextRank(best);
@@ -293,13 +295,17 @@ const Menus = {
       <div class="result${isNewBest ? " new" : ""}">${newRank ? `New rank: ${newRank.name}` : isNewBest ? "New best!" : `Best ${best}`}</div>
       ${next ? `<div class="meter"><i style="width:${Math.min(100, best / next.score * 100)}%"></i></div><div class="next">Next: ${next.name} at ${next.score}</div>` : ""}</div></div>
       <div class="buttons"><button class="wide main" data-action="play"><span>Play again</span></button>
-      <div class="row"><button data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>
-      <div class="row"><button data-action="home"><span>Home</span></button><button data-sheet="ranks"><span>Ranks</span></button>${gear}</div>${contestNote()}</div>`;
+      <div class="row"><button class="gold" data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>
+      <div class="row"><button data-sheet="ranks"><span>Ranks</span></button><button data-action="home"><span>Home</span></button></div>${contestNote()}</div>${gear.replace("gear", "gear corner")}`;
   },
 };
 const Sheets = {
   ...ContestSheets, ...LookSheets,
-  ranks: () => `<h2>Ranks</h2><div class="list">${Ranks.map(rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/ui/portrait-${rank.color}.png" alt=""></button>`).join("")}</div>`,
+  ranks() {
+    const pill = rank => rank.color === color ? '<span class="pill teal">✓ Equipped</span>' : best >= rank.score ? '<span class="pill gold">Equip</span>' : `<span class="pill">${lock} ${rank.score}</span>`;
+    const row = rank => `<button class="item${rank.color === color ? " worn" : ""}" data-wear="${rank.color}" ${best >= rank.score ? "" : "disabled"}><img src="/assets/ui/seal-${rank.id}.png" alt=""><span>${rank.name}<small>${rank.score ? `Score ${rank.score}` : "First rank"}</small></span><img src="/assets/ui/portrait-${rank.color}.png" alt=""><div class="state">${pill(rank)}</div></button>`;
+    return `<h2>Ranks</h2><div class="list"><p class="note">Reach a score to earn its rank and skin.</p>${Ranks.slice(0, 6).map(row).join("")}<h3>Premium ranks</h3>${Ranks.slice(6).map(row).join("")}</div>`;
+  },
   settings: () => `<h2>Settings</h2><div class="list">Sound and vibration switches are here in the iPhone app.</div>`,
 };
 function currentScreen() {
@@ -313,7 +319,7 @@ function showMenu() {
   shownScreen = key;
   // Drawing again must not move the list the player is reading.
   const list = menus.querySelector(".sheet .list"), place = list && [menus.querySelector(".sheet").dataset.name, list.scrollTop];
-  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet" data-name="${sheet}">${Sheets[sheet]()}<div class="sheet-end">${contest.back ? `<button class="back" data-action="back"><span>Back</span></button>` : ""}<button class="main" data-action="close"><span>Done</span></button></div>${sheet === "leaderboard" ? bannerAd() : ""}</div>` : "");
+  menus.innerHTML = (Menus[screen] && !sheet ? `<div class="menu ${screen}${isNew ? " enter" : ""}">${Menus[screen]()}</div>` : "") + (sheet ? `<div class="sheet" data-name="${sheet}">${Sheets[sheet]()}<div class="sheet-end">${contest.back ? `<button class="back" data-action="back"><span>Back</span></button>` : ""}<button data-action="close"><span>Done</span></button></div>${sheet === "leaderboard" ? bannerAd() : ""}</div>` : "");
   if (place && place[0] === sheet) menus.querySelector(".sheet .list").scrollTop = place[1];
   // The banner sits on the sea floor, under the menu. Full-screen ads cover everything.
   front.innerHTML = (screen === "home" && !sheet ? bannerAd() : "") + adScreen();

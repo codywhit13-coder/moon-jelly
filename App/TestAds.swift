@@ -101,8 +101,8 @@ private struct TestAdView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .font(.print(18))
-        .foregroundStyle(Color(uiColor: Palette.ink))
+        .font(.words())
+        .foregroundStyle(Color(uiColor: Palette.bark))
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { TestAdFrame(corner: 20).padding(10) }
@@ -134,8 +134,8 @@ private struct TestAdView: View {
 private struct TestBanner: View {
     var body: some View {
         Text("Test banner ad")
-            .font(.custom(Lettering.fontName, fixedSize: 15))
-            .foregroundStyle(Color(uiColor: Palette.ink))
+            .font(.words(fixedSize: 15))
+            .foregroundStyle(Color(uiColor: Palette.bark))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { TestAdFrame(corner: 8).padding(3) }
             .background(Color(uiColor: Palette.apricot), in: .rect(cornerRadius: 10))
@@ -148,6 +148,6 @@ private struct TestAdFrame: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: corner)
-            .strokeBorder(Color(uiColor: Palette.ink), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+            .strokeBorder(Color(uiColor: Palette.bark), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
     }
 }

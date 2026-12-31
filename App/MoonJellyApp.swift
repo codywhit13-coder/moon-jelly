@@ -9,7 +9,7 @@ struct MoonJellyApp: App {
         WindowGroup {
             GeometryReader { window in
                 GameView(model: model, isCovered: model.isCovered)
-                    .overlay { MenuOverlay(model: model, bottomInset: window.safeAreaInsets.bottom) }
+                    .overlay { MenuOverlay(model: model, insets: window.safeAreaInsets) }
                     .ignoresSafeArea()
             }
             // The keyboard belongs to the sheets, so the menus behind them stay where they are.

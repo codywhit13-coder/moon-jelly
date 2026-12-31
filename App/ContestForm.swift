@@ -71,6 +71,6 @@ struct Hint: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.print(14, relativeTo: .footnote))
+        Text(text).font(.words(.footnote))
     }
 }

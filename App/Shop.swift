@@ -187,7 +187,7 @@ final class Shop {
         /// "offline" has no prices.
         static var prices: [JellyColor: String] {
             guard isOn, kind != "offline" else { return [:] }
-            return Dictionary(uniqueKeysWithValues: JellyColor.allCases.filter(\.isForSale).map { ($0, "$1.99") })
+            return Dictionary(uniqueKeysWithValues: JellyColor.allCases.filter(\.isForSale).map { ($0, "$2.99") })
         }
 
         /// "waiting" needs a parent's approval, as on a child's account.

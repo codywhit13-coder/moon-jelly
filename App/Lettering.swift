@@ -6,8 +6,30 @@ import SwiftUI
 enum Lettering {
     nonisolated static let fontName = "PottaOne-Regular"
 
-    static func font(size: Double) -> UIFont {
-        UIFont(name: fontName, size: size) ?? .systemFont(ofSize: size, weight: .heavy)
+    enum Face {
+        /// The game's own letters.
+        case display
+        /// Plain rounded letters that are easy to read when they are small.
+        case words
+        /// Heavy rounded digits that all have the same width, so a score does not wobble while it counts.
+        case score
+    }
+
+    static func font(size: Double, face: Face = .display) -> UIFont {
+        if face == .display, let font = UIFont(name: fontName, size: size) { return font }
+        let system = UIFont.systemFont(ofSize: size, weight: face == .words ? .bold : .black).fontDescriptor
+        var descriptor = system.withDesign(.rounded) ?? system
+        if face == .score {
+            descriptor = descriptor.addingAttributes([
+                .featureSettings: [
+                    [
+                        UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+                        UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+                    ]
+                ]
+            ])
+        }
+        return UIFont(descriptor: descriptor, size: size)
     }
 
     static func width(_ text: String, size: Double) -> Double {
@@ -15,8 +37,8 @@ enum Lettering {
     }
 
     /// The shape of a line of text with y pointing up, centered on (0, 0).
-    static func path(_ text: String, size: Double) -> CGPath {
-        let font = Self.font(size: size)
+    static func path(_ text: String, size: Double, face: Face = .display) -> CGPath {
+        let font = Self.font(size: size, face: face)
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: [.font: font]))
         let path = CGMutablePath()
@@ -43,21 +65,30 @@ enum Lettering {
     }
 }
 
-/// Paper-colored letters with an ink outline, for menus.
+/// Light letters with a dark outline, for menus.
 struct OutlinedText: View {
     let text: String
     let size: Double
+    var face = Lettering.Face.display
     var color = Palette.paper
+    var edge = Palette.ink
+    /// The thickness of the whole line. Half of it is hidden behind the letters.
     var outline: Double
+    /// How far a solid shadow falls below the letters.
+    var drop = 0.0
 
     var body: some View {
-        let shape = Path(Lettering.path(text, size: size))
+        let shape = Path(Lettering.path(text, size: size, face: face))
         let area = shape.boundingRect
         let flipped = shape.applying(
             CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -area.minX, ty: size * 0.6))
+        let line = StrokeStyle(lineWidth: outline, lineJoin: .round)
         ZStack {
-            flipped.stroke(
-                Color(uiColor: Palette.ink), style: StrokeStyle(lineWidth: outline, lineJoin: .round))
+            if drop > 0 {
+                flipped.stroke(Color(uiColor: edge), style: line).offset(y: drop)
+                flipped.fill(Color(uiColor: edge)).offset(y: drop)
+            }
+            flipped.stroke(Color(uiColor: edge), style: line)
             flipped.fill(Color(uiColor: color))
         }
         .frame(width: area.width, height: size * 1.2)

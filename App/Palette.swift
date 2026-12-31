@@ -3,6 +3,8 @@ import UIKit
 
 enum Palette {
     static let ink = UIColor(hex: 0x34122F)
+    /// The edges and words of buttons, cards and scores.
+    static let bark = UIColor(hex: 0x3B2219)
     static let paper = UIColor(hex: 0xFFF0D3)
     static let coral = UIColor(hex: 0xFF8F70)
     static let rose = UIColor(hex: 0xB8456A)

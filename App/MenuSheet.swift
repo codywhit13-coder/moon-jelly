@@ -10,22 +10,51 @@ struct MenuSheet<Content: View>: View {
         NavigationStack {
             content
                 .menuPage(title)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                            .font(.print(17))
-                    }
-                }
+                .toolbar { done }
         }
-        .font(.print(17))
-        .foregroundStyle(Color(uiColor: Palette.ink))
-        .tint(Color(uiColor: Palette.ink))
+        .font(.words())
+        .foregroundStyle(Color(uiColor: Palette.bark))
+        .tint(Color(uiColor: Palette.bark))
         // The colors are chosen for a light background.
         .preferredColorScheme(.light)
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
+        .roomyOnPad()
+    }
+
+    @ToolbarContentBuilder
+    private var done: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            // The button has a shape of its own, so it needs no glass behind it.
+            ToolbarItem(placement: .topBarTrailing) { doneButton }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { doneButton }
+        }
+    }
+
+    private var doneButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Text("Done")
+                .font(.print(16))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 33)
+        }
+        .buttonStyle(PlaqueButtonStyle(corner: 13))
+        // The bar has no room for larger words.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
 extension View {
+    /// A large page on iPad instead of a small floating window.
+    @ViewBuilder
+    fileprivate func roomyOnPad() -> some View {
+        if #available(iOS 18.0, *) { presentationSizing(.page) } else { self }
+    }
+
     /// The background and title of a sheet, or of a page inside one.
     func menuPage(_ title: String) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,9 +80,7 @@ extension View {
             .contentShape(.rect)
             .background {
                 if isHighlighted {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(uiColor: Palette.paleTurquoise))
-                        .strokeBorder(Color(uiColor: Palette.ink), lineWidth: 2.5)
+                    Plaque(paint: .mint, lip: 0)
                 }
             }
     }

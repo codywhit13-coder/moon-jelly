@@ -19,10 +19,10 @@ struct SettingsView: View {
                         .menuRow()
                     }
                     Text("Silent mode also turns off the game's sounds.")
-                        .font(.print(14, relativeTo: .footnote))
+                        .font(.words(.footnote))
                         .padding(.top, 4)
                     Text("Lettering: Potta One by the Potta Project Authors, SIL Open Font License 1.1.")
-                        .font(.print(13, relativeTo: .footnote))
+                        .font(.words(.footnote))
                         .padding(.top, 24)
                 }
                 .multilineTextAlignment(.center)

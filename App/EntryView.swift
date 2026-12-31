@@ -43,9 +43,7 @@ struct EntryView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 12)
                 .background {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(uiColor: Palette.paleTurquoise))
-                        .strokeBorder(Color(uiColor: Palette.ink), lineWidth: 2.5)
+                    Plaque(paint: .mint, lip: 0)
                 }
                 .accessibilityIdentifier("contestName")
             Button {

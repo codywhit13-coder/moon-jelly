@@ -17,6 +17,11 @@ struct TitleView: View {
     /// The letters are drawn at this size and then made smaller until the name fits.
     private static let fullSize = 88.0
 
+    /// Room for the letters without the empty space above and below them, in units.
+    static func letterHeight(of name: String) -> Double {
+        name.contains(" ") ? height : 124
+    }
+
     private struct Letter: Identifiable {
         let id: Int
         let shape: Path

@@ -169,9 +169,9 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = quiet + ["-bestScore", "12", "-sampleShop", "open"]
             openSkins(in: app)
             let tile = self.tile("\(skin) jelly", in: app)
-            XCTAssertEqual(tile.label, "\(skin) jelly. Locked. $1.99")
+            XCTAssertEqual(tile.label, "\(skin) jelly. Locked. $2.99")
             tile.tap()
-            let buy = app.buttons["Buy for $1.99"].firstMatch
+            let buy = app.buttons["Buy for $2.99"].firstMatch
             XCTAssertTrue(buy.waitForExistence(timeout: patience))
             XCTAssertTrue(buy.isHittable)
             saveScreenshot("\(name)-60-offer")

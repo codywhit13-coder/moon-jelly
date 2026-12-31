@@ -14,7 +14,7 @@ save("firstOpened", ads.opened);
 const adsOn = () => adKind.value !== "off", adReady = () => adKind.value === "test";
 const tries = (id, now = Date.now()) => looks.trial?.color === id && looks.trial.until > now;
 // The shop skins have to be bought. Here that costs nothing: this page stands in for Apple.
-const shop = { owned: saved("ownedSkins", []), price: "$1.99", note: "" };
+const shop = { owned: saved("ownedSkins", []), price: "$2.99", note: "" };
 const ForSale = Object.entries(Premium.LOOKS).filter(([, look]) => !look.score).map(([id, { name }]) => ({ id, name }));
 const isForSale = id => ForSale.some(skin => skin.id === id);
 // The samples page can wear every skin.
@@ -68,7 +68,7 @@ const LookSheets = {
     const detail = shop.note || (offer ? "Bought once and yours to keep." : kind === "jelly" ? (!adsOn() || !canLend ? `Reach a score of ${score} to unlock it.` : adReady() ? `Watch an ad to wear it for 24 hours, or reach a score of ${score} to keep it.` : `No ad is ready. A score of ${score} also unlocks it.`)
       : kind === "reef" ? (adReady() ? "Watch an ad to unlock it for good." : "No ad is ready. Try again later.")
       : isTrial ? `This color is yours until ${new Date(looks.trial.until).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "Tap a color or a reef to try it.");
-    const tile = (type, value, name, picture, isWorn, isOwned) => `<button class="look ${type}${isWorn ? " worn" : ""}${kind === type && id === value ? " wanted" : ""}" data-action="pickLook" data-look="${type} ${value}" aria-pressed="${isWorn}" aria-label="${name} ${type}${isOwned ? "" : ". Locked"}"><img src="/assets/ui/${picture}" alt=""><small>${isOwned ? "" : lock}${name}</small>${type === "jelly" && !isOwned && isForSale(value) ? `<small class="price">${shop.price}</small>` : ""}</button>`;
+    const tile = (type, value, name, picture, isWorn, isOwned) => `<button class="look ${type}${isWorn ? " worn" : ""}${kind === type && id === value ? " wanted" : ""}" data-action="pickLook" data-look="${type} ${value}" aria-pressed="${isWorn}" aria-label="${name} ${type}${isOwned ? "" : ". Locked"}"><img src="/assets/ui/${picture}" alt="">${isOwned ? "" : `<span class="lock">${lock}</span>`}<span class="name">${name}</span>${type === "jelly" && isForSale(value) ? `<small class="price">${isOwned ? "Yours" : shop.price}</small>` : ""}</button>`;
     return `<h2>Skins &amp; themes</h2><div class="mirror"><img src="/assets/ui/reef-${shownReef}.webp" alt="">${Premium.LOOKS[shownColor] ? `<canvas class="wearer" data-skin="${shownColor}" width="300" height="300"></canvas>` : `<img class="wearer" src="/assets/ui/portrait-${shownColor}.png" alt="">`}</div>
       <div class="status"><b>${title}</b><p>${detail}</p>${offer ? `<button class="wide main" data-action="buySkin"><span>Buy for ${shop.price}</span></button>` : kind && adsOn() && canLend ? `<button class="wide main" data-action="watchAd" ${adReady() ? "" : "disabled"}><span>Watch an ad</span></button>` : ""}</div>
       <div class="list"><h3>Jelly colors</h3><div class="looks three">${Ranks.slice(0, 6).map(rank => tile("jelly", rank.color, capital(rank.color), `portrait-${rank.color}.png`, rank.color === color, ownsColor(rank.color))).join("")}</div>

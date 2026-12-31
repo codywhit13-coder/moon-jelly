@@ -14,11 +14,10 @@ struct ContestBanner: View {
     var body: some View {
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { moment in
             HStack(spacing: 8 * unit) {
-                VStack(alignment: .leading, spacing: 2 * unit) {
-                    Text(title(at: moment.date))
-                    Text(detail(at: moment.date))
+                VStack(alignment: .leading, spacing: 1.5 * unit) {
+                    Text(title(at: moment.date)).font(font(13.5))
+                    Text(detail(at: moment.date)).font(font(12)).opacity(0.85)
                 }
-                .font(font(12))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
@@ -27,15 +26,10 @@ struct ContestBanner: View {
                 }
             }
             .padding(.horizontal, 13 * unit)
-            .frame(height: 50 * unit)
+            .frame(height: 47 * unit)
+            .padding(.bottom, Plaque.lip * unit)
             .foregroundStyle(Color(uiColor: Palette.paper))
-            .background {
-                RoundedRectangle(cornerRadius: 13 * unit)
-                    .fill(Color(uiColor: Palette.ink))
-                RoundedRectangle(cornerRadius: 10.5 * unit)
-                    .strokeBorder(Color(uiColor: Palette.coral), lineWidth: 1.3 * unit)
-                    .padding(3 * unit)
-            }
+            .background { Plaque(paint: .night, unit: unit) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label(at: moment.date))
         }
@@ -85,12 +79,8 @@ struct ContestBanner: View {
                 .font(font(14.5))
             case .clock(let clock):
                 // Every digit gets the same width, so the clock does not wobble.
-                HStack(spacing: 0) {
-                    ForEach(Array(clock.enumerated()), id: \.offset) { _, letter in
-                        Text(String(letter)).frame(width: (letter == ":" ? 5.5 : 10.5) * unit * textSize)
-                    }
-                }
-                .font(font(16.5))
+                Text(clock).monospacedDigit()
+                    .font(font(18))
             }
         }
         .foregroundStyle(Color(uiColor: Palette.closeCall))
@@ -99,6 +89,6 @@ struct ContestBanner: View {
     }
 
     private func font(_ size: Double) -> Font {
-        .custom(Lettering.fontName, fixedSize: size * unit * textSize)
+        .words(fixedSize: size * unit * textSize)
     }
 }

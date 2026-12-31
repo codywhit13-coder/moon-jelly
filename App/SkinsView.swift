@@ -25,20 +25,20 @@ struct SkinsView: View {
                 mirror
                     .frame(maxHeight: 140)
                 status
-                    .frame(minHeight: 124, alignment: .top)
+                    .frame(minHeight: 124, alignment: wanted == nil ? .center : .top)
                     .padding(.horizontal)
                     // Larger text would leave no room for the choices.
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 ScrollView {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         heading("Jelly colors")
                         grid(JellyColor.allCases.filter { !$0.isPremium }.map { .jelly($0) }, columns: 3)
                         heading("Earned premium skins")
-                            .padding(.top, 6)
+                            .padding(.top, 12)
                         grid(JellyColor.allCases.filter { $0.isPremium && !$0.isForSale }.map { .jelly($0) }, columns: 3)
                         if model.shop.isOpen || model.lendsShopSkins { shopSkins }
                         heading("Reef styles")
-                            .padding(.top, 6)
+                            .padding(.top, 12)
                         grid(ReefStyle.allCases.map { .reef($0) }, columns: 2)
                     }
                     .padding([.horizontal, .bottom])
@@ -72,13 +72,13 @@ struct SkinsView: View {
     @ViewBuilder
     private var shopSkins: some View {
         heading("Shop skins")
-            .padding(.top, 6)
+            .padding(.top, 12)
         Text(
             model.shop.isOpen
                 ? "Bought once and kept for good. They only change how the jelly looks."
                 : "Free to try in this test version. Nothing can be bought yet."
         )
-        .font(.print(15, relativeTo: .subheadline))
+        .font(.words(.subheadline))
         .frame(maxWidth: .infinity, alignment: .leading)
         grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: 3)
         if model.shop.isOpen {
@@ -156,11 +156,10 @@ struct SkinsView: View {
                     }
                 }
             }
-            .clipShape(.rect(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color(uiColor: Palette.ink), lineWidth: 3)
-            }
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .padding(Plaque.edge)
+            .padding(.bottom, Plaque.lip)
+            .background { Plaque(paint: .sand) }
             .accessibilityHidden(true)
     }
 
@@ -168,7 +167,7 @@ struct SkinsView: View {
         VStack(spacing: 6) {
             Text(wanted.map { name($0) } ?? "\(name(.jelly(model.color))), \(name(.reef(model.reef)))")
                 .font(.print(20, relativeTo: .headline))
-            Text(detail).font(.print(15, relativeTo: .subheadline))
+            Text(detail).font(.words(.subheadline))
             if let offer {
                 if model.shop.canBuy, model.shop.note != .waiting, let price = model.shop.prices[offer] {
                     buyButton(price: price)
@@ -243,7 +242,7 @@ struct SkinsView: View {
     }
 
     private func grid(_ looks: [Look], columns: Int) -> some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
             ForEach(Array(stride(from: 0, to: looks.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(first..<min(first + columns, looks.count), id: \.self) { tile(looks[$0]) }
@@ -262,32 +261,49 @@ struct SkinsView: View {
         return Button {
             tap(look)
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 picture(look)
-                HStack(spacing: 5) {
-                    if isLocked { Image(systemName: "lock.fill").font(.footnote) }
-                    Text(shortName(look))
-                }
-                .font(.print(15, relativeTo: .subheadline))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                if isLocked, let price = price(of: look) {
-                    Text(price).font(.print(14, relativeTo: .footnote))
+                    .overlay(alignment: .topTrailing) {
+                        if isLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.footnote)
+                                .padding(5)
+                                .background(Color(uiColor: Palette.paper), in: .circle)
+                                .offset(x: 5, y: -3)
+                        }
+                    }
+                namePill(look, isWorn: isWorn)
+                if let price = shopText(for: look, isLocked: isLocked) {
+                    Text(price).font(.words(.footnote))
                 }
             }
-            .padding(8)
+            .padding(.horizontal, 7)
+            .padding(.top, 9)
+            .padding(.bottom, 8 + 4)
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(uiColor: Palette.paleTurquoise).opacity(isWorn ? 1 : 0))
-                    .strokeBorder(Color(uiColor: Palette.ink).opacity(isWorn || look == wanted ? 1 : 0), lineWidth: 2.5)
-            }
+            .background { Plaque(paint: isWorn ? .mint : .card, lip: 4) }
         }
         .buttonStyle(.plain)
+        .contentShape(.hoverEffect, .rect(cornerRadius: 16))
         .hoverEffect(.highlight)
         .accessibilityLabel(name(look) + (isLocked ? ". Locked" + (price(of: look).map { ". \($0)" } ?? "") : ""))
         .accessibilityAddTraits(isWorn ? .isSelected : [])
+    }
+
+    /// As wide as the picture's card, so the names line up with the grid. Teal is worn, and gold is being looked at.
+    private func namePill(_ look: Look, isWorn: Bool) -> some View {
+        Text(shortName(look))
+            .font(.words(.footnote))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 6)
+            .padding(.top, 5)
+            .padding(.bottom, 5 + 2)
+            .frame(maxWidth: .infinity)
+            .background {
+                Plaque(paint: look == wanted ? .gold : isWorn ? .teal : .sand, corner: 14, lip: 2)
+            }
     }
 
     @ViewBuilder
@@ -296,13 +312,19 @@ struct SkinsView: View {
         case .jelly(let color):
             Image(uiImage: Art.image("portrait-\(color.rawValue)"))
                 .resizable()
-                .frame(width: 60, height: 60)
+                .frame(width: 62, height: 62)
         case .reef(let reef):
             Image(uiImage: Art.view(of: reef))
                 .resizable()
                 .aspectRatio(2, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 8))
+                .clipShape(.rect(cornerRadius: 10))
         }
+    }
+
+    /// The line under a shop skin. Nil for everything else.
+    private func shopText(for look: Look, isLocked: Bool) -> String? {
+        guard model.shop.isOpen, case .jelly(let color) = look, color.isForSale else { return nil }
+        return isLocked ? price(of: look) ?? "Not bought" : "Yours"
     }
 
     /// Nil if it is not in the shop.

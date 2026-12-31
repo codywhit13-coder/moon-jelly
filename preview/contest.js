@@ -46,7 +46,7 @@ function countdown() {
   if (days) return `<span>${count(days, "day")}${hours ? `<br>${count(hours, "hour")}` : ""}</span>`;
   // Only the last day has a clock.
   const clock = [seconds / 3600, seconds / 60 % 60, seconds % 60].map(part => String(Math.floor(part)).padStart(2, "0")).join(":");
-  return `<b>${[...clock].map(letter => `<i${letter === ":" ? ' class="colon"' : ""}>${letter}</i>`).join("")}</b>`;
+  return `<b>${clock}</b>`;
 }
 function contestBanner(announcesPrize = false) {
   const phase = contestPhase();

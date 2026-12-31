@@ -17,9 +17,7 @@ struct RulesView: View {
                         Text(section.title)
                             .font(.print(20, relativeTo: .title3))
                             .accessibilityAddTraits(.isHeader)
-                        // Long text is easier to read in the system's font.
                         Text(OfficialRules.fill(section.text, for: contest))
-                            .font(.body)
                     }
                 }
             }

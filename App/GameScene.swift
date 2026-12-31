@@ -24,8 +24,9 @@ final class GameScene: SKScene {
     /// The style of the pictures drawn so far.
     private var reef: ReefStyle
     private var rockNodes: [(lower: SKSpriteNode, upper: SKSpriteNode)] = []
-    private let scoreLabel = OutlinedLabel(fontSize: 50)
-    private let targetLabel = OutlinedLabel(fontSize: 17, color: Palette.apricot)
+    private let scoreLabel = OutlinedLabel(
+        fontSize: 52, face: .score, color: .white, edge: Palette.bark, outline: 6, drop: 4)
+    private let targetLabel = OutlinedLabel(fontSize: 16, face: .words, color: Palette.apricot)
     private let pointLabel = OutlinedLabel(fontSize: 21)
     private let closeLabel = OutlinedLabel(fontSize: 23, color: Palette.closeCall)
     private let placeLabel = OutlinedLabel(fontSize: 21, color: Palette.closeCall)

@@ -602,30 +602,6 @@ function drawSeal(c, index) {
   });
 }
 
-// Panels and buttons stretch in the middle. Corners stay as drawn: `slice` units on each side.
-const SLICE = { size: 72, slice: 26 };
-function cutCorners(x, y, width, height, r) {
-  const path = new Path2D(), right = x + width, top = y + height, k = r * 0.32;
-  path.moveTo(x + r, y); path.lineTo(right - r, y); path.quadraticCurveTo(right - k, y + k * 0.8, right, y + r);
-  path.lineTo(right, top - r); path.quadraticCurveTo(right - k * 0.8, top - k, right - r, top);
-  path.lineTo(x + r, top); path.quadraticCurveTo(x + k, top - k * 0.8, x, top - r);
-  path.lineTo(x, y + r); path.quadraticCurveTo(x + k * 0.8, y + k, x + r, y); path.closePath();
-  return path;
-}
-function drawPanel(c) {
-  c.fillStyle = INK; c.fill(cutCorners(1, 1, 70, 68, 15)); c.fill(cutCorners(1, 3, 70, 68, 15));
-  inked(c, cutCorners(4, 7.5, 64, 60.5, 13), "#fff0d3", 0);
-  c.strokeStyle = "#e58070"; c.lineWidth = 1.3; c.stroke(cutCorners(7.5, 11, 57, 53.5, 11));
-}
-function drawButton(c, fill, light, shade, isPressed) {
-  const drop = isPressed ? 4.5 : 0;
-  c.fillStyle = INK; c.fill(cutCorners(1, 1, 70, 64 - drop + 5, 15));
-  inked(c, cutCorners(3.8, 9.6 - drop, 64.4, 56.6, 12.8), fill, 0, () => {
-    c.fillStyle = shade; c.fillRect(0, 0, 72, 14 - drop);
-    c.fillStyle = light; c.fillRect(16, 61.6 - drop, 40, 1.9); c.fill(circle(16, 62.55 - drop, 0.95)); c.fill(circle(56, 62.55 - drop, 0.95));
-  });
-}
-
 // MARK: Reef styles
 
 // The same pictures printed with other inks. The first row is the sunset, and every other color is about as light as
@@ -693,7 +669,6 @@ function allPictures() {
     ["backgrounds/sand.png", picture(TILE_WIDTH, SAND_DEPTH, 4, drawSand)],
     ["backgrounds/wall.png", picture(WALL.width, WALL.height, 3, drawWall)],
     ["sprites/impact.png", picture(IMPACT, IMPACT, 5, drawImpact)],
-    ["ui/panel.png", picture(SLICE.size, SLICE.size, 5, drawPanel)],
   ];
   for (let i = 1; i <= 3; i++) {
     files.push([`sprites/rock-lower-${i}.png`, picture(ROCK.width + ROCK.pad * 2, ROCK.height, 4, c => drawRock(c, i * 37, true))]);
@@ -705,8 +680,6 @@ function allPictures() {
   for (const [name, design] of Object.entries(DESIGNS)) files.push([`sprites/jelly-${name}-crashed.png`, faded(picture(JELLY.size, JELLY.size, 6, c => drawJelly(c, JELLY_COLORS[name], POSES[0], { crashed: true, design })))]);
   for (const name in effects) files.push([`sprites/${name}.png`, picture(EFFECT, EFFECT, 6, effects[name])]);
   RANKS.forEach(([name], i) => files.push([`ui/seal-${name}.png`, picture(SEAL, SEAL, 5, c => drawSeal(c, i))]));
-  for (const [name, ...paint] of [["main", "#45d3c4", "#d5fff0", "#1fa39f"], ["plain", "#ffe3b8", "#fffaf0", "#f0a67f"]])
-    for (const isPressed of [false, true]) files.push([`ui/button-${name}${isPressed ? "-pressed" : ""}.png`, picture(SLICE.size, SLICE.size, 5, c => drawButton(c, ...paint, isPressed))]);
   // Rocks, water and the rest of the scenery in every style.
   const scenery = files.filter(([name]) => name.startsWith("backgrounds/") || name.includes("/rock-"));
   for (const style in INKS) {

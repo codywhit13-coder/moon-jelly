@@ -119,7 +119,7 @@ struct ContestBoard: View {
 
     private func detail(_ text: String) -> some View {
         Text(text)
-            .font(.print(14, relativeTo: .footnote))
+            .font(.words(.footnote))
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -161,8 +161,9 @@ struct ScoreRow: View {
                 if isMe { Hint("You") }
             }
             Spacer()
-            Text("\(score)")
+            Text("\(score)").fontWeight(.heavy)
         }
+        .monospacedDigit()
         .menuRow(isHighlighted: isMe || isWinner)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
