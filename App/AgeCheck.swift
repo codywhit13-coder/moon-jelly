@@ -13,13 +13,15 @@ enum AgeCheck {
     /// Asks once each time the game is opened, and never during a run.
     static func run(if isFree: () -> Bool) async {
         guard !isDone, #available(iOS 26.2, *) else { return }
-        let service = AgeRangeService.shared
-        guard
-            (try? await service.isEligibleForAgeFeatures) == true, !isDone, isFree(),
-            let presenter = GameCenter.topViewController
-        else { return }
+        guard await isRequired(), !isDone, isFree(), let presenter = GameCenter.topViewController else { return }
         isDone = true
         // Without an answer the game goes on as usual.
-        _ = try? await service.requestAgeRange(ageGates: 13, 16, 18, in: presenter)
+        _ = try? await AgeRangeService.shared.requestAgeRange(ageGates: 13, 16, 18, in: presenter)
+    }
+
+    /// Off the main actor, because the service cannot be passed between the two.
+    @available(iOS 26.2, *)
+    private nonisolated static func isRequired() async -> Bool {
+        (try? await AgeRangeService.shared.isEligibleForAgeFeatures) == true
     }
 }
