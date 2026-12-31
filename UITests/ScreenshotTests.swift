@@ -13,15 +13,19 @@ final class ScreenshotTests: XCTestCase {
     func testAPausedRunIsSaved() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = quiet + ["-autoplay", "500"]
+        app.launchArguments = quiet
         app.launch()
         let ranks = app.buttons["ranks"].firstMatch
         XCTAssertTrue(ranks.waitForExistence(timeout: patience))
         XCTAssertFalse(ranks.label.contains("Best"), ranks.label)
-        // The simulated player starts by itself, and needs a moment for its first points.
+        app.terminate()
+
+        // The simulated player starts by itself, and needs a while for its first points on a slow Mac.
+        app.launchArguments = quiet + ["-autoplay", "500"]
+        app.launch()
         let pause = app.buttons["Pause"].firstMatch
-        if !pause.waitForExistence(timeout: 5) { app.descendants(matching: .any)["game"].firstMatch.tap() }
-        Thread.sleep(forTimeInterval: 9)
+        XCTAssertTrue(pause.waitForExistence(timeout: patience))
+        Thread.sleep(forTimeInterval: 20)
         pause.tap()
         XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: patience))
         app.terminate()

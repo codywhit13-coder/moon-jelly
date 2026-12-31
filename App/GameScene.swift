@@ -126,9 +126,6 @@ final class GameScene: SKScene {
         lastFrameTime = currentTime
         redrawIfNeeded(after: passed)
         if !isRunPaused {
-            #if DEBUG
-                autoplay()
-            #endif
             if freeze > 0 { freeze -= passed } else { advance(by: passed) }
         }
         draw()
@@ -143,6 +140,9 @@ final class GameScene: SKScene {
         particles.advance(by: passed)
 
         for _ in 0..<clock.advance(by: passed) {
+            #if DEBUG
+                autoplay()
+            #endif
             if game.phase == .running { distance += game.reef.speed * Config.timestep }
             if let event = game.step() { respond(to: event) }
             if freeze > 0 { break }
@@ -279,12 +279,13 @@ final class GameScene: SKScene {
 
     #if DEBUG
         /// A simulated player for screenshots. `-autoplay 10` swims until it has 10 points or is paused.
+        /// It looks at every step, because looking once a frame made it crash on slow test Macs.
         private var autoplayScore = UserDefaults.standard.integer(forKey: "autoplay")
 
         private func autoplay() {
             guard game.score < autoplayScore, let rock = game.reef.nextRock else { return }
             let isLow = game.jelly.y + game.jelly.velocity * 0.04 < rock.gapBottom + 27
-            if game.phase != .running || (isLow && timeSincePulse > 0.1) { playerInput() }
+            if game.phase != .running || (isLow && game.jelly.velocity < 280) { playerInput() }
         }
     #endif
 
