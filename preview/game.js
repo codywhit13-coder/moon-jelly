@@ -282,7 +282,7 @@ const Menus = {
   home() {
     const rank = rankFor(best), next = nextRank(best);
     return `<img class="title" src="${title.picture}" alt="${title.name}">
-      <button class="contest" data-sheet="leaderboard">${contestBanner(true)}</button><button class="rules-link" data-sheet="rules">Official rules</button><div class="space"></div><p class="prompt">Tap to swim</p>
+      ${isContestOn() ? `<button class="contest" data-sheet="leaderboard">${contestBanner(true)}</button><button class="rules-link" data-sheet="rules">Official rules</button>` : ""}<div class="space"></div><p class="prompt">Tap to swim</p>
       <div class="row"><button class="rank" data-sheet="ranks"><span><img src="/assets/ui/seal-${rank.id}.png" alt=""><span><b>${rank.name}</b>${best ? ` <small>Best ${best}</small>` : ""}${next ? `<br><small>Next: ${next.name} at ${next.score}</small>` : ""}</span></span></button>${gear}</div>
       <div class="row"><button class="gold" data-sheet="leaderboard"><span>Leaderboard</span></button><button data-sheet="skins"><span class="long">Skins &amp; themes</span></button></div>`;
   },

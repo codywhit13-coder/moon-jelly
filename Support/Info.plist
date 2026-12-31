@@ -6,6 +6,8 @@
 	<string>$(ADS)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>Contest</key>
+	<string>$(CONTEST)</string>
 	<key>ContestLaunch</key>
 	<string>$(CONTEST_LAUNCH)</string>
 	<key>ContestPrizeDollars</key>

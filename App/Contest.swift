@@ -32,6 +32,7 @@ final class Contest {
 
     /// From `Support/Contest.xcconfig`.
     private enum Setting {
+        static let isOn = text("Contest") == "on"
         static let launch = text("ContestLaunch")
         static let prize = "$" + text("ContestPrizeDollars")
         static let server = text("ContestServer")
@@ -49,10 +50,18 @@ final class Contest {
                 return
             }
         #endif
-        server = Setting.server.isEmpty ? nil : URL(string: "https://\(Setting.server)").map(ContestServer.init)
+        server = !Setting.isOn || Setting.server.isEmpty ? nil : URL(string: "https://\(Setting.server)").map(ContestServer.init)
         guard server != nil else { return }
         page = notebook.page
         token = Keychain.read(Self.tokenName)
+    }
+
+    /// False hides everything about the contest.
+    var isOn: Bool {
+        #if DEBUG
+            if SampleContest.isOn { return true }
+        #endif
+        return Setting.isOn
     }
 
     /// False until the game has a contest server.

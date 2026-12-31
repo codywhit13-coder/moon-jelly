@@ -57,8 +57,10 @@ struct MenuOverlay: View {
             TitleView(name: GameName.text, unit: unit)
                 .frame(height: TitleView.letterHeight(of: GameName.text) * unit)
                 .allowsHitTesting(false)
-            contestButtons(unit: unit)
-                .padding(.top, 6 * unit)
+            if model.contest.isOn {
+                contestButtons(unit: unit)
+                    .padding(.top, 6 * unit)
+            }
             Spacer(minLength: 0)
             HStack(spacing: 10 * unit) {
                 rankButton(unit: unit)

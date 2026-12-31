@@ -1,7 +1,7 @@
 import MoonJellyRules
 import SwiftUI
 
-/// The weekly contest, and all-time scores from Game Center. When there is nothing to show, it says why.
+/// Weekly and all-time scores from Game Center. The weekly contest, when it is on, takes the place of the weekly scores. When there is nothing to show, it says why.
 struct LeaderboardView: View {
     private enum Content {
         case loading
@@ -28,7 +28,7 @@ struct LeaderboardView: View {
                 if board == .weekly, contest.isConnected {
                     ContestBoard(contest: contest)
                 } else {
-                    if board == .weekly {
+                    if board == .weekly, contest.isOn {
                         ContestBanner(contest: contest, unit: 1.1)
                             .padding(.horizontal)
                             .frame(maxWidth: 640)

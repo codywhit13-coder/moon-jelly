@@ -1,5 +1,8 @@
-// The weekly contest. The server has its own copy of the first two settings in server/wrangler.toml, and the app
+// The weekly contest. The server has its own copy of the launch day and the prize in server/wrangler.toml, and the app
 // uses the server's once they are connected.
+// off: nobody sees anything about the contest, its prize or its rules. The leaderboard only has Game Center's scores.
+// on:  the contest is on the home screen and the leaderboard. Set a new launch day first.
+CONTEST = off
 CONTEST_LAUNCH = 2027-01-04
 CONTEST_PRIZE_DOLLARS = 10
 // The contest server's address without https://, such as contest.example.com.

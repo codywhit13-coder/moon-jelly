@@ -27,13 +27,8 @@ final class ScreenshotTests: XCTestCase {
             let gameName = Bundle(for: Self.self).object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             XCTAssertFalse((gameName ?? "").isEmpty)
             XCTAssertEqual(app.descendants(matching: .any)["title"].firstMatch.label, gameName)
-            XCTAssertTrue(app.buttons["contest"].firstMatch.exists)
+            checkThatTheContestIsHidden(in: app)
             saveScreenshot("\(name)-1-home")
-
-            app.buttons["Official rules"].firstMatch.tap()
-            XCTAssertTrue(text("Apple is not a sponsor", in: app).waitForExistence(timeout: patience))
-            app.buttons["Done"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: patience))
 
             // The test devices have no Game Center account.
             app.buttons["Leaderboard"].firstMatch.tap()
@@ -42,6 +37,7 @@ final class ScreenshotTests: XCTestCase {
             let savedScores = NSPredicate(format: "label CONTAINS %@", "saved on this device")
             let note = app.staticTexts.matching(savedScores).firstMatch
             XCTAssertTrue(note.waitForExistence(timeout: patience), app.debugDescription)
+            checkThatTheContestIsHidden(in: app)
             saveScreenshot("\(name)-5-signed-out")
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: patience))
@@ -322,12 +318,24 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// `CONTEST` in `Support/Contest.xcconfig` is off. Only the made-up contest of these tests can be seen.
+    @MainActor
+    private func checkThatTheContestIsHidden(in app: XCUIApplication) {
+        XCTAssertFalse(app.buttons["contest"].firstMatch.exists)
+        let words = NSPredicate(format: "label MATCHES[c] %@", ".*(contest|cash|prize|official rules|\\$10).*")
+        XCTAssertEqual(app.descendants(matching: .any).matching(words).count, 0, app.debugDescription)
+    }
+
     /// Goes through the contest's screens with made-up players, before and after its launch.
     @MainActor
     private func enterTheContest(in app: XCUIApplication, name: String) {
         app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "practice"]
         app.launch()
         saveScreenshot("\(name)-20-countdown")
+        app.buttons["Official rules"].firstMatch.tap()
+        XCTAssertTrue(text("Apple is not a sponsor", in: app).waitForExistence(timeout: patience))
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: patience))
         app.buttons["contest"].firstMatch.tap()
         XCTAssertTrue(text("Practice scores", in: app).waitForExistence(timeout: patience))
         saveScreenshot("\(name)-21-practice")
@@ -431,7 +439,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(home.waitForExistence(timeout: patience))
         let banner = text("Test banner ad", in: app)
         XCTAssertTrue(banner.exists)
-        for title in ["contest", "Official rules", "ranks", "Leaderboard", "Skins & themes", "Settings"] {
+        for title in ["ranks", "Leaderboard", "Skins & themes", "Settings"] {
             let button = app.buttons[title].firstMatch
             XCTAssertTrue(button.isHittable, title)
             XCTAssertLessThan(button.frame.maxY, banner.frame.midY - 25, title)

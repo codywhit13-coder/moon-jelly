@@ -6,6 +6,7 @@ const contestKind = document.getElementById("contest");
 const wantedTime = Date.parse(new URLSearchParams(location.search).get("now"));
 const clockError = Number.isNaN(wantedTime) ? 0 : wantedTime - Date.now();
 const contestTime = () => Date.now() + clockError + (["live", "won"].includes(contestKind.value) && Date.now() + clockError < contest.launch ? 14 * 86_400_000 : 0);
+const isContestOn = () => contestKind.value !== "off";
 const redraw = () => { contest.version++; };
 contestKind.addEventListener("change", () => {
   // A finished week that this player won, once the organizer has checked the run.
@@ -26,6 +27,7 @@ const contestReady = Promise.all([
   fetch("/assets/ContestNames.json").then(answer => answer.json()),
 ]).then(([settings, rules, names]) => {
   const read = name => settings.match(new RegExp(`^${name} = (.+)$`, "m"))[1].trim();
+  if (read("CONTEST") === "on") contestKind.value = "practice";
   contest.launch = launchTime(read("CONTEST_LAUNCH")); contest.prize = `$${read("CONTEST_PRIZE_DOLLARS")}`; contest.rules = rules; contest.names = names; contest.name = randomName();
   contest.launchDay = new Date(contest.launch).toLocaleDateString("en-US", { timeZone: ZONE, year: "numeric", month: "short", day: "numeric" });
   redraw();
@@ -84,7 +86,7 @@ const ContestSheets = {
       <h3>${isLive ? "This week" : "Practice scores"}</h3>${sample(25, 174, 6)}${contest.me ? `<p class="dots">…</p>${scoreRow({ rank: 41, name: contest.me.nickname, score: 12, isMe: true })}` : ""}
       ${isLive ? `<h3>Weekly winners</h3><p class="week">Week of ${contest.launchDay}</p>${sample(3, 130, 20)}` : ""}${rulesLink}`;
     return `<h2>Leaderboard</h2><div class="row tabs">${tab("weekly", "This week")}${tab("allTime", "All time")}</div>
-      <div class="list">${!isWeekly ? gameCenter : contestKind.value === "offline" ? contestBanner() + rulesLink + gameCenter : board}</div>`;
+      <div class="list">${!isWeekly || !isContestOn() ? gameCenter : contestKind.value === "offline" ? contestBanner() + rulesLink + gameCenter : board}</div>`;
   },
   entry() {
     return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me ? "" : `<p>The best score each week wins ${contest.prize}. It's free, and you need the internet while you play.</p>`}
