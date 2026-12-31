@@ -127,7 +127,10 @@ final class ScreenshotTests: XCTestCase {
 
             // And in the middle of a run.
             app.buttons["Pause"].firstMatch.tap()
-            XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: patience))
+            // Pausing does nothing once the jelly has crashed, so a failure tells which screen was open.
+            XCTAssertTrue(
+                text("Paused", in: app).waitForExistence(timeout: patience),
+                "\(name): \(game.label) \(app.buttons.allElementsBoundByIndex.map(\.label))")
             saveScreenshot("\(name)-11-paused")
             app.buttons["Settings"].firstMatch.tap()
             XCTAssertTrue(sound.waitForExistence(timeout: patience))
