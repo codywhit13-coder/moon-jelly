@@ -1,3 +1,4 @@
+import Accessibility
 import MoonJellyRules
 import SwiftUI
 
@@ -11,6 +12,7 @@ struct SkinsView: View {
     static let title = "Skins & themes"
     private static let unreachable = "The shop can't be reached. Try again later."
     let model: GameModel
+    @Environment(\.dynamicTypeSize) private var textSize
     /// A locked look that the player wants to see.
     @State private var wanted: Look?
 
@@ -28,14 +30,14 @@ struct SkinsView: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         heading("Jelly colors")
-                        grid(JellyColor.allCases.filter { !$0.isPremium }.map { .jelly($0) }, columns: 3)
+                        grid(JellyColor.allCases.filter { !$0.isPremium }.map { .jelly($0) }, columns: jellyColumns)
                         heading("Earned premium skins")
                             .padding(.top, 12)
-                        grid(JellyColor.allCases.filter { $0.isPremium && !$0.isForSale }.map { .jelly($0) }, columns: 3)
+                        grid(JellyColor.allCases.filter { $0.isPremium && !$0.isForSale }.map { .jelly($0) }, columns: jellyColumns)
                         if model.shop.isOpen || model.lendsShopSkins { shopSkins }
                         heading("Reef styles")
                             .padding(.top, 12)
-                        grid(ReefStyle.allCases.map { .reef($0) }, columns: 2)
+                        grid(ReefStyle.allCases.map { .reef($0) }, columns: textSize.isAccessibilitySize ? 1 : 2)
                     }
                     .padding([.horizontal, .bottom])
                 }
@@ -51,7 +53,19 @@ struct SkinsView: View {
             // Bought now, or approved on another device while this screen was open.
             if case .jelly(let color) = wanted, model.shop.owned.contains(color) { wanted = nil }
         }
+        .onChange(of: wanted) { if wanted != nil { announceDetail() } }
+        .onChange(of: model.shop.note) { if model.shop.note != nil { announceDetail() } }
         .onDisappear { model.shop.note = nil }
+    }
+
+    /// Larger names need wider tiles.
+    private var jellyColumns: Int {
+        textSize.isAccessibilitySize ? 1 : textSize >= .xxLarge ? 2 : 3
+    }
+
+    /// The words change far from the button that was tapped, so VoiceOver would not notice them.
+    private func announceDetail() {
+        AccessibilityNotification.Announcement(detail).post()
     }
 
     // MARK: The shop
@@ -67,7 +81,7 @@ struct SkinsView: View {
         )
         .font(.words(.subheadline))
         .frame(maxWidth: .infinity, alignment: .leading)
-        grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: 3)
+        grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: jellyColumns)
         if model.shop.isOpen {
             Button {
                 wanted = nil
@@ -79,6 +93,7 @@ struct SkinsView: View {
             }
             .buttonStyle(PlaqueButtonStyle())
             .disabled(model.shop.isBusy)
+            .opacity(model.shop.isBusy ? 0.5 : 1)
         }
     }
 
@@ -100,6 +115,7 @@ struct SkinsView: View {
         case .waiting: "This purchase needs approval first. The skin unlocks as soon as it's approved."
         case .failed: "That didn't work. If you were charged, tap Restore purchases."
         case .unreachable: Self.unreachable
+        case .restoreFailed: "Your purchases couldn't be restored. Check your internet connection and try again."
         case .restored: "Your skins are back."
         case .nothingToRestore: "There are no purchases to restore on this Apple Account."
         }
@@ -172,6 +188,8 @@ struct SkinsView: View {
 
     private var detail: String {
         if let note = model.shop.note { return words(for: note) }
+        // The Buy button says so itself.
+        if model.shop.isBusy, offer == nil { return "One moment…" }
         if let offer {
             if !model.shop.canBuy { return "Purchases are turned off on this device." }
             if model.shop.prices[offer] != nil { return "Bought once and yours to keep." }

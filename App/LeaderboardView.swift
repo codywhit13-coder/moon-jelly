@@ -12,6 +12,8 @@ struct LeaderboardView: View {
     let model: GameModel
     @State private var board = Leaderboard.weekly
     @State private var content = Content.loading
+    /// The board whose rows are on the screen.
+    @State private var shownBoard: Leaderboard?
 
     private var gameCenter: GameCenter { model.gameCenter }
     private var contest: Contest { model.contest }
@@ -41,7 +43,7 @@ struct LeaderboardView: View {
                     .padding(.vertical, 8)
             }
         }
-        .task(id: [board.rawValue, "\(gameCenter.status)"]) { await load() }
+        .task(id: [board.rawValue, "\(gameCenter.status)", "\(gameCenter.timesSent)"]) { await load() }
     }
 
     private func tab(_ choice: Leaderboard) -> some View {
@@ -149,6 +151,7 @@ struct LeaderboardView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
+        .refreshable { await load() }
     }
 
     private func row(_ row: LeaderboardPage.Row) -> some View {
@@ -157,14 +160,21 @@ struct LeaderboardView: View {
 
     private func load() async {
         guard gameCenter.status == .signedIn else { return }
-        content = .loading
+        let board = board
+        // The rows stay while newer ones of the same board load.
+        if shownBoard != board {
+            shownBoard = nil
+            content = .loading
+        }
         do {
             let page = try await gameCenter.page(of: board)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, board == self.board else { return }
             content = .loaded(page)
+            shownBoard = board
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, board == self.board else { return }
             content = .failed
+            shownBoard = nil
         }
     }
 }

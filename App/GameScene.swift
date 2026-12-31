@@ -98,6 +98,7 @@ final class GameScene: SKScene {
     func pauseRun() {
         guard game.phase == .running else { return }
         isRunPaused = true
+        model.keep(game)
         #if DEBUG
             autoplayScore = 0
         #endif

@@ -3,6 +3,9 @@
 // The App Store name is separate. Change it in App Store Connect, under App Information.
 GAME_NAME = Jellivator
 
+// The page with the privacy policy and the help page, without https://. Settings links to privacy.html and support.html.
+WEBSITE = codywhit13-coder.github.io/moon-jelly
+
 #include "Contest.xcconfig"
 #include "Ads.xcconfig"
 #include "Skins.xcconfig"

@@ -31,8 +31,12 @@ final class AdManager {
     private let schedule = AdSchedule()
 
     init() {
-        let isTest = Bundle.main.object(forInfoDictionaryKey: "Ads") as? String == "test"
-        network = isTest ? TestAds() : nil
+        var kind = Bundle.main.object(forInfoDictionaryKey: "Ads") as? String
+        #if DEBUG
+            // `-sampleAds test` shows the stand-ins while ads are off.
+            kind = UserDefaults.standard.string(forKey: "sampleAds") ?? kind
+        #endif
+        network = kind == "test" ? TestAds() : nil
     }
 
     var isOn: Bool { network != nil }

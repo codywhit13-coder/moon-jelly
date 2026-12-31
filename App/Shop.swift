@@ -8,7 +8,7 @@ import UIKit
 @Observable
 final class Shop {
     enum Note {
-        case bought, waiting, failed, unreachable, restored, nothingToRestore
+        case bought, waiting, failed, unreachable, restored, restoreFailed, nothingToRestore
     }
 
     /// False hides the shop. Set in `Support/Skins.xcconfig`.
@@ -114,7 +114,7 @@ final class Shop {
         if !isSample {
             do { try await AppStore.sync() } catch {
                 if case StoreKitError.userCancelled = error { return }
-                note = .failed
+                note = .restoreFailed
                 return
             }
             await findPurchases()

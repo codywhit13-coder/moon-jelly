@@ -12,6 +12,10 @@ final class GameCenter {
     private(set) var status = Status.connecting
     /// Real players just ahead of this one on the all-time board.
     private(set) var rivals: [Rival] = []
+    /// Goes up when scores were sent, so an open leaderboard can load them.
+    private(set) var timesSent = 0
+    /// Called with the player's own score on the all-time board.
+    @ObservationIgnored var foundOwnScore: (Int) -> Void = { _ in }
     /// Apple's sign-in screen. Kept until the player asks for it, so it never interrupts a run.
     private var signInScreen: UIViewController?
 
@@ -93,11 +97,15 @@ final class GameCenter {
             do {
                 try await GameCenterRequests.send(waiting)
                 outbox.remove(waiting)
+                timesSent += 1
             } catch {
                 // The runs stay saved and are sent another time.
             }
         }
-        if let latest = try? await GameCenterRequests.playersAhead() { rivals = latest }
+        if let latest = try? await GameCenterRequests.playersAhead() {
+            rivals = latest.rivals
+            if let score = latest.ownScore { foundOwnScore(score) }
+        }
     }
 
     private static var topViewController: UIViewController? {

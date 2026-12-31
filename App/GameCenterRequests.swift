@@ -64,18 +64,20 @@ enum GameCenterRequests {
     }
 
     /// Up to 25 players directly above this one, or the lowest ones for a player without a score.
-    static func playersAhead() async throws -> [Rival] {
+    /// Also this player's own best score.
+    static func playersAhead() async throws -> (rivals: [Rival], ownScore: Int?) {
         let board = try await load(.allTime)
         let (mine, _, playerCount) = try await board.loadEntries(
             for: .global, timeScope: .allTime, range: NSRange(location: 1, length: 1))
         let last = mine.map { $0.rank - 1 } ?? playerCount
-        guard last > 0 else { return [] }
+        guard last > 0 else { return ([], mine?.score) }
         let first = max(1, last - pageLength + 1)
         let (_, entries, _) = try await board.loadEntries(
             for: .global, timeScope: .allTime, range: NSRange(location: first, length: last - first + 1))
         let myID = mine?.player.gamePlayerID
-        return entries.filter { $0.player.gamePlayerID != myID }
+        let rivals = entries.filter { $0.player.gamePlayerID != myID }
             .map { Rival(name: $0.player.displayName, score: $0.score) }
+        return (rivals, mine?.score)
     }
 
     private static func submit(_ score: Int, to board: Leaderboard) async throws {

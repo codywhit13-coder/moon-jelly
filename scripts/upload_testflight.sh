@@ -10,6 +10,12 @@ for name in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY BUILD_NUMBER; do
   fi
 done
 
+# Any uploaded build can be sent to the App Store, where stand-in ads and free shop skins must never appear.
+if grep -hE '^(ADS|PAID_SKINS) = test' Support/*.xcconfig; then
+  echo "Turn off the test settings above before uploading" >&2
+  exit 1
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 key="$work/AuthKey.p8"

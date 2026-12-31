@@ -20,5 +20,15 @@
 	<array>
 		<string>PottaOne.ttf</string>
 	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<!-- The game has one run at a time, so iPads must not open it in two windows. -->
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict/>
+	</dict>
+	<key>Website</key>
+	<string>$(WEBSITE)</string>
 </dict>
 </plist>

@@ -8,6 +8,31 @@ final class ScreenshotTests: XCTestCase {
     /// The longest wait for anything to happen, in seconds. Some test Macs are many times slower than a real device.
     private let patience = 40.0
 
+    /// The system can end a paused app at any time. The first test by name, because a new simulator has no best score yet.
+    @MainActor
+    func testAPausedRunIsSaved() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = quiet + ["-autoplay", "500"]
+        app.launch()
+        let ranks = app.buttons["ranks"].firstMatch
+        XCTAssertTrue(ranks.waitForExistence(timeout: patience))
+        XCTAssertFalse(ranks.label.contains("Best"), ranks.label)
+        // The simulated player starts by itself, and needs a moment for its first points.
+        let pause = app.buttons["Pause"].firstMatch
+        if !pause.waitForExistence(timeout: 5) { app.descendants(matching: .any)["game"].firstMatch.tap() }
+        Thread.sleep(forTimeInterval: 9)
+        pause.tap()
+        XCTAssertTrue(text("Paused", in: app).waitForExistence(timeout: patience))
+        app.terminate()
+
+        app.launchArguments = quiet
+        app.launch()
+        XCTAssertTrue(ranks.waitForExistence(timeout: patience))
+        XCTAssertTrue(ranks.label.contains("Best"), ranks.label)
+        app.terminate()
+    }
+
     @MainActor
     func testPlayAndTakeScreenshots() {
         continueAfterFailure = false
@@ -28,6 +53,7 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertFalse((gameName ?? "").isEmpty)
             XCTAssertEqual(app.descendants(matching: .any)["title"].firstMatch.label, gameName)
             checkThatTheContestIsHidden(in: app)
+            XCTAssertFalse(text("Test banner ad", in: app).exists)
             saveScreenshot("\(name)-1-home")
 
             // The test devices have no Game Center account.
@@ -53,6 +79,11 @@ final class ScreenshotTests: XCTestCase {
             // Settings and Home can be reached after a run.
             app.buttons["Settings"].firstMatch.tap()
             XCTAssertTrue(app.switches["Sound"].firstMatch.waitForExistence(timeout: patience))
+            for page in ["Privacy policy", "Help and support"] {
+                let link = app.descendants(matching: .any)[page].firstMatch
+                XCTAssertTrue(link.exists, page)
+                XCTAssertTrue(link.isHittable, page)
+            }
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: patience))
             // The button does the same as a tap on the water.
@@ -223,6 +254,50 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: patience), label)
         for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
         return tile
+    }
+
+    /// Pictures of the real app for the App Store, which wants them from the largest iPhone and iPad.
+    @MainActor
+    func testStorePictures() throws {
+        try XCTSkipIf(XCUIScreen.main.screenshot().image.size.height < 900, "The App Store does not need this size.")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = quiet + ["-bestScore", "27"]
+        app.launch()
+        XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: patience))
+        saveScreenshot("store-home")
+        app.buttons["ranks"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: patience))
+        Thread.sleep(forTimeInterval: 1)
+        saveScreenshot("store-ranks")
+        app.terminate()
+
+        // A simulated player swims. Which moments look best is only known afterwards.
+        for (skin, reef, place) in [("lime", "sunset", 0), ("koi", "moonlight", 1), ("dragonfire", "kelp", 2)] {
+            app.launchArguments = [
+                "-runsSinceAd", "0", "-bestScore", "60", "-ownedSkins", "(koi, dragonfire)", "-jellyColor", skin,
+                "-reefStyle", reef, "-place", "\(place)", "-autoplay", "500",
+            ]
+            app.launch()
+            Thread.sleep(forTimeInterval: 7)
+            for shot in 1...4 {
+                Thread.sleep(forTimeInterval: 1.3)
+                saveScreenshot("store-play-\(skin)-\(shot)")
+            }
+            app.terminate()
+        }
+
+        // App Review wants to see where each skin is sold.
+        app.launchArguments = quiet + ["-bestScore", "27", "-sampleShop", "open"]
+        openSkins(in: app)
+        for skin in ["Midnight Zone", "Dragonfire", "Koi Pond", "Kintsugi", "Northern Lights"] {
+            tile("\(skin) jelly", in: app).tap()
+            XCTAssertTrue(app.buttons["Buy for $2.99"].firstMatch.waitForExistence(timeout: patience), skin)
+            Thread.sleep(forTimeInterval: 1)
+            saveScreenshot("store-skin-\(skin.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        }
+        app.terminate()
     }
 
     /// Every premium skin, in every place and reef style. Their pictures must really move.
@@ -432,7 +507,7 @@ final class ScreenshotTests: XCTestCase {
         // An ad is due after the next run.
         app.launchArguments = [
             "-bestScore", "12", "-finishedRuns", "9", "-runsSinceAd", "9", "-firstOpened", "1", "-lastAd", "1",
-            "-reefStyle", "sunset",
+            "-reefStyle", "sunset", "-sampleAds", "test",
         ]
         app.launch()
         let home = text("Tap to swim", in: app)
@@ -468,7 +543,7 @@ final class ScreenshotTests: XCTestCase {
     /// Looks are earned only by watching a whole ad.
     @MainActor
     private func unlockLooks(in app: XCUIApplication, name: String, reef: String) {
-        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "0"]
+        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "0", "-sampleAds", "test"]
         app.launch()
         app.buttons["Skins & themes"].firstMatch.tap()
         let watch = app.buttons["Watch an ad"].firstMatch
@@ -509,7 +584,7 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
 
         // Without an ad, nothing waits or breaks.
-        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "9", "-finishedRuns", "9", "-noAds", "YES"]
+        app.launchArguments = ["-bestScore", "12", "-runsSinceAd", "9", "-finishedRuns", "9", "-noAds", "YES", "-sampleAds", "test"]
         app.launch()
         XCTAssertTrue(text("Tap to swim", in: app).waitForExistence(timeout: patience))
         XCTAssertFalse(text("Test banner ad", in: app).exists)

@@ -32,7 +32,7 @@ create_simulator() {
   return 1
 }
 
-# Exports screenshots as small JPEG files with readable names.
+# Exports screenshots as small JPEG files with readable names. Pictures for the App Store keep their size and quality.
 save_screenshots() {
   local folder="$output/screenshots/$1"
   xcrun xcresulttool export attachments --path "$output/$1.xcresult" --output-path "$folder"
@@ -47,6 +47,10 @@ save_screenshots() {
           continue
           ;;
       esac
+      if [[ "$name" == store-* ]]; then
+        mv "$folder/$file" "$folder/${name%%_*}.png"
+        continue
+      fi
       sips -Z 1400 -s format jpeg -s formatOptions 80 "$folder/$file" --out "$folder/${name%%_*}.jpg" >/dev/null
       rm "$folder/$file"
     done

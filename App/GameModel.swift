@@ -52,6 +52,7 @@ final class GameModel {
         reef = settings.reef
         isSoundOn = settings.isSoundOn
         isVibrationOn = settings.isVibrationOn
+        gameCenter.foundOwnScore = { [weak self] in self?.restoreBest($0) }
         shop.tookBack = { [weak self] in self?.updateColorBetweenRuns() }
     }
 
@@ -84,6 +85,22 @@ final class GameModel {
         gameCenter.record(run)
         contest.finishRun(game)
         ads.finishRun()
+    }
+
+    /// Saves the score of a paused run, because the system may end the app before the run goes on.
+    /// `best` stays as it was, so the end of the run still knows whether it is a new best.
+    func keep(_ game: GameState) {
+        let run = game.result(date: .now)
+        _ = bestScores.record(run.score)
+        gameCenter.record(run)
+    }
+
+    /// Brings back the best score after the game was installed again. Never in the middle of a run.
+    private func restoreBest(_ score: Int) {
+        guard screen == .home || screen == .gameOver, score > best else { return }
+        _ = bestScores.record(score)
+        best = score
+        updateColor()
     }
 
     // MARK: Looks

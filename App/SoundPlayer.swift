@@ -34,12 +34,21 @@ final class SoundPlayer {
         let restartReasons = [
             Notification.Name.AVAudioEngineConfigurationChange,
             UIApplication.didBecomeActiveNotification,
+            AVAudioSession.mediaServicesWereResetNotification,
         ]
         for reason in restartReasons {
             NotificationCenter.default.addObserver(forName: reason, object: nil, queue: .main) {
                 [weak self] _ in
                 MainActor.assumeIsolated { self?.start() }
             }
+        }
+        // An alarm or a declined call can stop the sound while the game stays in front.
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            MainActor.assumeIsolated { self?.start() }
         }
     }
 
