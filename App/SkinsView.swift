@@ -9,6 +9,7 @@ struct SkinsView: View {
     }
 
     static let title = "Skins & themes"
+    private static let unreachable = "The shop can't be reached. Try again later."
     let model: GameModel
     /// A locked look that the player wants to see.
     @State private var wanted: Look?
@@ -46,6 +47,10 @@ struct SkinsView: View {
             .frame(maxWidth: 560)
         }
         .task { await model.shop.loadPrices() }
+        .onAppear {
+            // An answer that came after this screen was closed is old news by now.
+            if !model.shop.isBusy { model.shop.note = nil }
+        }
         .onChange(of: model.shop.owned) {
             // Bought now, or approved by a parent while this screen was open.
             if case .jelly(let color) = wanted, model.shop.owned.contains(color) { wanted = nil }
@@ -53,7 +58,8 @@ struct SkinsView: View {
         .onDisappear { model.shop.note = nil }
         .alert("Ask a grown-up", isPresented: $isAsking) {
             TextField("Answer", text: $answer)
-                .keyboardType(.numberPad)
+                // The other number pad uses the digits of the player's language.
+                .keyboardType(.asciiCapableNumberPad)
             Button("Cancel", role: .cancel) {}
             Button("Continue") { checkAnswer() }
         } message: {
@@ -115,7 +121,8 @@ struct SkinsView: View {
         switch note {
         case .bought: "It's yours to keep. Thank you!"
         case .waiting: "Your parent or guardian has to approve this. The skin unlocks as soon as they do."
-        case .failed: "That didn't work, and nothing was bought. Try again later."
+        case .failed: "That didn't work. If you were charged, tap Restore purchases."
+        case .unreachable: Self.unreachable
         case .wrongAnswer: "That isn't the answer. Ask a grown-up to help you."
         case .restored: "Your skins are back."
         case .nothingToRestore: "There are no purchases to restore on this Apple Account."
@@ -192,8 +199,8 @@ struct SkinsView: View {
         if let note = model.shop.note { return words(for: note) }
         if let offer {
             if !model.shop.canBuy { return "Purchases are turned off on this device." }
-            return model.shop.prices[offer] == nil
-                ? "The shop can't be reached. Try again later." : "Bought once and yours to keep."
+            if model.shop.prices[offer] != nil { return "Bought once and yours to keep." }
+            return model.shop.isLoadingPrices ? "Asking for the price…" : Self.unreachable
         }
         switch wanted {
         case .jelly(let color)?:
@@ -305,9 +312,12 @@ struct SkinsView: View {
     }
 
     private func tap(_ look: Look) {
+        // The answer from Apple belongs to the skin that is being bought.
+        guard !model.shop.isBusy else { return }
         model.shop.note = nil
         guard isUnlocked(look) else {
             wanted = look
+            if offer != nil { Task { await model.shop.loadPrices() } }
             return
         }
         wanted = nil

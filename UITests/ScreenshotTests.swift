@@ -213,6 +213,10 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-64-waiting")
             app.terminate()
         }
+        // This empties the shop bag again, so the other tests start without it.
+        app.launchArguments = quiet + ["-sampleShop", "open"]
+        app.launch()
+        app.terminate()
     }
 
     @MainActor

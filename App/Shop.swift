@@ -8,13 +8,14 @@ import UIKit
 @Observable
 final class Shop {
     enum Note {
-        case bought, waiting, failed, wrongAnswer, restored, nothingToRestore
+        case bought, waiting, failed, unreachable, wrongAnswer, restored, nothingToRestore
     }
 
     /// False hides the shop. Set in `Support/Skins.xcconfig`.
     let isOpen: Bool
     /// In the player's own currency. Empty until Apple has answered.
     private(set) var prices: [JellyColor: String] = [:]
+    private(set) var isLoadingPrices = false
     private(set) var owned: Set<JellyColor>
     /// True while a purchase or a restore is under way.
     private(set) var isBusy = false
@@ -32,6 +33,10 @@ final class Shop {
         owned = settings.ownedSkins
         #if DEBUG
             prices = SampleShop.prices
+            if SampleShop.startsEmpty {
+                settings.ownedSkins = []
+                owned = []
+            }
         #endif
     }
 
@@ -57,7 +62,9 @@ final class Shop {
     }
 
     func loadPrices() async {
-        guard isOpen, !isSample, prices.isEmpty else { return }
+        guard isOpen, !isSample, prices.isEmpty, !isLoadingPrices else { return }
+        isLoadingPrices = true
+        defer { isLoadingPrices = false }
         let found = (try? await Product.products(for: JellyColor.allCases.compactMap(\.productID))) ?? []
         for product in found {
             guard let skin = JellyColor(productID: product.id) else { continue }
@@ -80,7 +87,7 @@ final class Shop {
             }
         #endif
         guard let product = products[skin], let window = Self.window else {
-            note = .failed
+            note = .unreachable
             return false
         }
         do {
@@ -129,12 +136,23 @@ final class Shop {
         guard case .verified(let purchase) = result, let skin = JellyColor(productID: purchase.productID) else { return }
         if purchase.revocationDate == nil {
             own(skin)
-        } else if owned.remove(skin) != nil {
+        } else if owned.contains(skin), await !isPaidFor(purchase.productID) {
+            owned.remove(skin)
             settings.ownedSkins = owned
             tookBack()
         }
         // The skin is saved, so Apple can stop sending this purchase.
         await purchase.finish()
+    }
+
+    /// A skin can be refunded and then bought again, and news of the refund may come last.
+    private func isPaidFor(_ productID: String) async -> Bool {
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let purchase) = result, purchase.productID == productID, purchase.revocationDate == nil {
+                return true
+            }
+        }
+        return false
     }
 
     private func own(_ skin: JellyColor) {
@@ -163,6 +181,8 @@ final class Shop {
     enum SampleShop {
         private static let kind = UserDefaults.standard.string(forKey: "sampleShop")
         static let isOn = kind != nil
+        /// Forgets what an earlier test bought.
+        static let startsEmpty = kind == "open"
 
         /// "offline" has no prices.
         static var prices: [JellyColor: String] {

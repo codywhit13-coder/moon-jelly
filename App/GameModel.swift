@@ -138,9 +138,11 @@ final class GameModel {
         return true
     }
 
-    /// Buys a skin and puts it on.
+    /// Buys a skin and puts it on. If a run was started while Apple was busy, the jelly changes after it.
     func buy(_ newColor: JellyColor) async {
-        if await shop.buy(newColor) { wear(newColor) }
+        guard await shop.buy(newColor) else { return }
+        settings.choose(newColor, best: best)
+        updateColorBetweenRuns()
     }
 
     func setSound(_ isOn: Bool) {

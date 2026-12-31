@@ -32,7 +32,7 @@ public struct PlayerSettings {
 
     /// The chosen color, or the newest earned one if the player has not chosen another.
     public func color(best: Int, at now: Date = .now) -> JellyColor {
-        let chosen = defaults.string(forKey: Self.colorKey).flatMap(JellyColor.init)
+        let chosen = defaults.string(forKey: Self.colorKey).flatMap(JellyColor.init(rawValue:))
         if let chosen, isUnlocked(chosen, best: best, at: now) { return chosen }
         return Rank.earned(by: best).color
     }
@@ -62,7 +62,7 @@ public struct PlayerSettings {
     public var ownedSkins: Set<JellyColor> {
         get {
             let saved = defaults.stringArray(forKey: Self.ownedSkinsKey) ?? []
-            return Set(saved.compactMap(JellyColor.init).filter(\.isForSale))
+            return Set(saved.compactMap(JellyColor.init(rawValue:)).filter(\.isForSale))
         }
         nonmutating set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: Self.ownedSkinsKey) }
     }
