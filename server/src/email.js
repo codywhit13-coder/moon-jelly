@@ -18,7 +18,7 @@ export function resendEmail({ apiKey, from, gameName, send = fetch }) {
         from, to: [to],
         subject: `Your ${gameName} prize code is ${code}`,
         text: [
-          `${nickname} won ${prize} in the weekly ${gameName} contest. This address was given to us as the address of the player's parent or guardian, or of the player if they are an adult.`,
+          `${nickname} won ${prize} in the weekly ${gameName} contest. This address was given to us to claim the prize. You need to be 18 or older. If the player is younger, a parent or guardian can claim it for them.`,
           `To claim the prize, type this code into ${gameName} within 15 minutes: ${code}`,
           "We'll then email you a short form to sign, and pay the prize to you. We only use this address for this prize.",
           "If you don't know about this, you can ignore this email.",

@@ -50,7 +50,7 @@ struct ContestBanner: View {
     }
 
     private func detail(at date: Date) -> String {
-        if hasPrize { return "Tap here with your parent or guardian." }
+        if hasPrize { return "Tap here to claim it." }
         if announcesPrize, contest.isNextRunMissing { return "Can't reach the contest" }
         return switch contest.phase(at: date) {
         case .practice?: "Launches \(contest.schedule?.launchDay ?? "soon")!"

@@ -90,12 +90,7 @@ const LookActions = {
     redraw();
   },
   buySkin: () => {
-    const first = 12 + Math.floor(Math.random() * 8), second = 6 + Math.floor(Math.random() * 4);
-    const answer = prompt(`Ask a grown-up. What is ${first} × ${second}?`);
-    if (answer === null) return;
-    if (Number(answer) === first * second) {
-      const id = looks.wanted[1]; looks.wanted = null; save("ownedSkins", shop.owned = [...shop.owned, id]); wear(id); shop.note = "It's yours to keep. Thank you!";
-    } else shop.note = "That isn't the answer. Ask a grown-up to help you.";
+    const id = looks.wanted[1]; looks.wanted = null; save("ownedSkins", shop.owned = [...shop.owned, id]); wear(id); shop.note = "It's yours to keep. Thank you!";
     redraw();
   },
   restoreSkins: () => { looks.wanted = null; shop.note = shop.owned.length ? "Your skins are back." : "There are no purchases to restore on this Apple Account."; redraw(); },

@@ -2,12 +2,11 @@ import Accessibility
 import SwiftUI
 
 /// Entering the contest under a made-up name, and changing or deleting an entry.
-/// It asks for nothing about the player, because many of them are children.
+/// It asks for nothing about the player. The rules say who can enter.
 struct EntryView: View {
     let contest: Contest
     @State private var form = ContestFormState()
     @State private var name = ""
-    @State private var isAllowed = false
     @State private var agrees = false
     @State private var isLeaving = false
 
@@ -23,9 +22,8 @@ struct EntryView: View {
                 }
                 leaveButton
             } else {
-                Toggle("I'm 18 or older, or my parent or guardian says I can enter", isOn: $isAllowed)
-                Toggle("I agree to the official rules", isOn: $agrees)
-                FormButton(title: "Enter the contest", isReady: isAllowed && agrees, state: form) {
+                Toggle("I agree to the official rules, and they allow me to enter", isOn: $agrees)
+                FormButton(title: "Enter the contest", isReady: agrees, state: form) {
                     try await use(name) { try await contest.enter(nickname: $0) }
                 }
             }

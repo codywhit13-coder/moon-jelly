@@ -1,7 +1,8 @@
 import MoonJellyRules
 import SwiftUI
 
-/// Where the winner's parent claims the prize. Nobody else is ever asked for an email address.
+/// Where an adult claims the prize: the winner, or a parent or guardian of a younger winner.
+/// Nobody else is ever asked for an email address.
 struct ClaimView: View {
     let contest: Contest
     @State private var form = ContestFormState()
@@ -18,9 +19,9 @@ struct ClaimView: View {
             switch contest.me?.prize?.state {
             case .claimed?:
                 Text("The prize is claimed!")
-                Text("We'll email the adult who claimed it a short form to sign, and then pay them.")
+                Text("We'll email a short form to sign, and then pay the prize.")
             case .some(let state):
-                Text("Ask your parent or guardian to do this part. If you're 18 or older, you can do it yourself.")
+                Text("You need to be 18 or older to claim the prize. If you're younger, a parent or guardian can claim it for you.")
                 if isWaitingForCode ?? (state == .codeSent) { codeStep } else { emailStep(hasCode: hasCode || state == .codeSent) }
             case nil:
                 Text("There's no prize to claim.")
@@ -31,11 +32,11 @@ struct ClaimView: View {
     @ViewBuilder
     private func emailStep(hasCode: Bool) -> some View {
         field(
-            "Parent or guardian's email", text: $email,
+            "Email address", text: $email,
             hint: "We'll send a code now and a short form to sign later. We only use this address for this prize.")
             .keyboardType(.emailAddress)
             .textContentType(.emailAddress)
-        Toggle("I'm 18 or older, and I'm the player or their parent or guardian", isOn: $isAdult)
+        Toggle("I'm 18 or older", isOn: $isAdult)
         FormButton(title: "Send me a code", isReady: isAdult && email.contains("@"), state: form) {
             try await contest.startClaim(email: email)
             code = ""

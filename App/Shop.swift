@@ -8,7 +8,7 @@ import UIKit
 @Observable
 final class Shop {
     enum Note {
-        case bought, waiting, failed, unreachable, wrongAnswer, restored, nothingToRestore
+        case bought, waiting, failed, unreachable, restored, nothingToRestore
     }
 
     /// False hides the shop. Set in `Support/Skins.xcconfig`.
@@ -48,7 +48,7 @@ final class Shop {
         return AppStore.canMakePayments
     }
 
-    /// Purchases that finish later, such as one a parent had to approve, one made on another device, or a refund.
+    /// Purchases that finish later, such as one that needed approval, one made on another device, or a refund.
     func watchPurchases() async {
         guard isOpen, !isSample else { return }
         for await result in Transaction.updates { await settle(result) }
@@ -190,7 +190,7 @@ final class Shop {
             return Dictionary(uniqueKeysWithValues: JellyColor.allCases.filter(\.isForSale).map { ($0, "$2.99") })
         }
 
-        /// "waiting" needs a parent's approval, as on a child's account.
+        /// "waiting" needs approval first, as with Apple's Ask to Buy.
         static func buy() -> Shop.Note { kind == "waiting" ? .waiting : .bought }
     }
 #endif

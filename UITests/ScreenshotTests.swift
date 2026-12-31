@@ -155,7 +155,7 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// A skin is only sold to a grown-up, and is still there after a restart. No money moves: the app stands in for Apple.
+    /// A bought skin is worn at once, and is still there after a restart. No money moves: the app stands in for Apple.
     @MainActor
     func testBuyingASkin() {
         continueAfterFailure = false
@@ -177,11 +177,6 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-60-offer")
 
             buy.tap()
-            answerTheGrownUp(isRight: false, in: app)
-            XCTAssertTrue(text("That isn't the answer", in: app).waitForExistence(timeout: patience))
-            XCTAssertFalse(tile.isSelected)
-            buy.tap()
-            answerTheGrownUp(isRight: true, in: app, picture: "\(name)-61-question")
             XCTAssertTrue(text("It's yours to keep", in: app).waitForExistence(timeout: patience))
             let isWorn = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tile)
             wait(for: [isWorn], timeout: patience)
@@ -201,14 +196,13 @@ final class ScreenshotTests: XCTestCase {
             saveScreenshot("\(name)-63-restored")
             app.terminate()
 
-            // On a child's account a parent has to approve it first.
+            // With Apple's Ask to Buy, somebody has to approve it first.
             app.launchArguments = quiet + ["-bestScore", "12", "-sampleShop", "waiting"]
             openSkins(in: app)
             self.tile("Dragonfire jelly", in: app).tap()
             XCTAssertTrue(buy.waitForExistence(timeout: patience))
             buy.tap()
-            answerTheGrownUp(isRight: true, in: app)
-            XCTAssertTrue(text("has to approve this", in: app).waitForExistence(timeout: patience))
+            XCTAssertTrue(text("needs approval first", in: app).waitForExistence(timeout: patience))
             XCTAssertFalse(self.tile("Dragonfire jelly", in: app).isSelected)
             saveScreenshot("\(name)-64-waiting")
             app.terminate()
@@ -233,21 +227,6 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: patience), label)
         for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
         return tile
-    }
-
-    /// Works out the sum that keeps children from buying anything.
-    @MainActor
-    private func answerTheGrownUp(isRight: Bool, in app: XCUIApplication, picture: String? = nil) {
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: patience))
-        let words = alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
-        let numbers = words.split { !$0.isNumber }.compactMap { Int($0) }
-        XCTAssertEqual(numbers.count, 2, words)
-        alert.textFields.firstMatch.tap()
-        alert.textFields.firstMatch.typeText("\(numbers.reduce(1, *) + (isRight ? 0 : 1))")
-        if let picture { saveScreenshot(picture) }
-        alert.buttons["Continue"].firstMatch.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: patience))
     }
 
     /// Every premium skin, in every place and reef style. Their pictures must really move.
@@ -357,12 +336,12 @@ final class ScreenshotTests: XCTestCase {
         let enter = app.buttons["Enter the contest"].firstMatch
         XCTAssertTrue(enter.waitForExistence(timeout: patience))
         XCTAssertFalse(enter.isEnabled)
-        XCTAssertEqual(app.textFields.count, 0, "Children are never asked to type anything.")
+        XCTAssertEqual(app.textFields.count, 0, "Entering never asks for anything to be typed.")
         let playerName = app.staticTexts["contestName"].firstMatch
         let firstName = playerName.label
         app.buttons["Pick another name"].firstMatch.tap()
         XCTAssertNotEqual(playerName.label, firstName)
-        for words in ["I'm 18 or older, or my parent", "I agree"] { turnOn(words, in: app) }
+        turnOn("I agree", in: app)
         saveScreenshot("\(name)-22-entry")
         submit(enter)
         XCTAssertTrue(app.buttons["Leave the contest"].firstMatch.waitForExistence(timeout: patience))
@@ -401,7 +380,7 @@ final class ScreenshotTests: XCTestCase {
         button.tap()
     }
 
-    /// The winner's parent claims the prize.
+    /// The winner claims the prize.
     @MainActor
     private func claimThePrize(in app: XCUIApplication, name: String) {
         app.launchArguments = quiet + ["-bestScore", "12", "-sampleContest", "won"]
@@ -414,17 +393,17 @@ final class ScreenshotTests: XCTestCase {
         prize.tap()
         let send = app.buttons["Send me a code"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: patience))
-        turnOn("I'm 18 or older, and", in: app)
+        turnOn("I'm 18 or older", in: app)
         XCTAssertFalse(send.isEnabled)
         saveScreenshot("\(name)-29-claim")
-        let email = app.textFields["Parent or guardian's email"].firstMatch
+        let email = app.textFields["Email address"].firstMatch
         email.tap()
         email.typeText("parent@example.com\n")
         submit(send)
         let code = app.textFields["Code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: patience))
         code.tap()
-        // On the screen, as a parent does. Typed text comes in as if from a plugged-in keyboard, which behaves differently.
+        // On the screen, as a winner does. Typed text comes in as if from a plugged-in keyboard, which behaves differently.
         XCTAssertTrue(app.keys["1"].firstMatch.waitForExistence(timeout: patience))
         for digit in 1...6 { app.keys["\(digit)"].firstMatch.tap() }
         let isTyped = expectation(for: NSPredicate(format: "value == %@", "123456"), evaluatedWith: code)

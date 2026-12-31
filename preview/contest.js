@@ -50,7 +50,7 @@ function countdown() {
 }
 function contestBanner(announcesPrize = false) {
   const phase = contestPhase();
-  if (announcesPrize && hasPrize()) return `<span class="banner"><span>You won ${contest.prize}!<br>Tap here with your parent or guardian.</span></span>`;
+  if (announcesPrize && hasPrize()) return `<span class="banner"><span>You won ${contest.prize}!<br>Tap here to claim it.</span></span>`;
   const [first, second] = !phase ? [`Weekly ${contest.prize} contest`, announcesPrize && isMissingOut() ? "Can't reach the contest" : "Connect to the internet to see it"]
     : announcesPrize && isMissingOut() ? [phase.isPractice ? `Weekly ${contest.prize} Cash Leaderboard` : `Weekly ${contest.prize} contest`, "Can't reach the contest"]
     : phase.isPractice ? [`Weekly ${contest.prize} Cash Leaderboard`, `Launches ${contest.launchDay}!`] : [`Weekly ${contest.prize} contest`, "This week ends in"];
@@ -79,7 +79,7 @@ const ContestSheets = {
     const isWeekly = contest.tab === "weekly", tab = (name, words) => `<button class="${contest.tab === name ? "main held" : ""}" data-action="tab" data-tab="${name}" aria-pressed="${contest.tab === name}"><span>${words}</span></button>`;
     const isLive = contestPhase()?.isPractice === false, gameCenter = `<p class="note">Real scores from Game Center appear here in the iPhone app.</p>`;
     const board = `${contestBanner()}
-      ${contest.me?.prize ? `<button class="wide main prize" data-action="openClaim"><span>${hasPrize() ? `You won ${contest.prize}!<small>Get your parent or guardian to claim it.</small>` : `Your ${contest.prize} prize is claimed`}</span></button>` : ""}
+      ${contest.me?.prize ? `<button class="wide main prize" data-action="openClaim"><span>${hasPrize() ? `You won ${contest.prize}!<small>Tap here to claim it.</small>` : `Your ${contest.prize} prize is claimed`}</span></button>` : ""}
       ${contest.me ? `<div class="entry"><span>Playing as ${contest.me.nickname}</span><button data-action="openEntry"><span>My entry</span></button></div>` : `<button class="wide main" data-action="openEntry"><span>Enter for free</span></button>`}
       <h3>${isLive ? "This week" : "Practice scores"}</h3>${sample(25, 174, 6)}${contest.me ? `<p class="dots">…</p>${scoreRow({ rank: 41, name: contest.me.nickname, score: 12, isMe: true })}` : ""}
       ${isLive ? `<h3>Weekly winners</h3><p class="week">Week of ${contest.launchDay}</p>${sample(3, 130, 20)}` : ""}${rulesLink}`;
@@ -90,18 +90,18 @@ const ContestSheets = {
     return `<h2>${contest.me ? "My entry" : "Enter for free"}</h2><div class="list form">${contest.me ? "" : `<p>The best score each week wins ${contest.prize}. It's free, and you need the internet while you play.</p>`}
       <div class="field">Your player name<output class="name">${contest.name}</output><button class="wide" data-action="anotherName"><span>Pick another name</span></button></div>
       ${contest.me ? `${contest.name === contest.me.nickname ? "" : `<button class="wide main" data-action="rename"><span>Use this name</span></button>`}<button class="link leave" data-action="leave">Leave the contest</button>`
-      : `${toggle("isAllowed", "I'm 18 or older, or my parent or guardian says I can enter")}${toggle("agrees", "I agree to the official rules")}
+      : `${toggle("agrees", "I agree to the official rules, and they allow me to enter")}
         <button class="wide main" data-action="enter"><span>Enter the contest</span></button>${problemText()}`}${rulesLink}</div>`;
   },
   claim() {
     const field = (name, words, hint, more) => `<label class="field">${words}<input name="${name}" autocomplete="off" ${more}><small>${hint}</small></label>`;
-    const help = "<p>Ask your parent or guardian to do this part. If you're 18 or older, you can do it yourself.</p>";
+    const help = "<p>You need to be 18 or older to claim the prize. If you're younger, a parent or guardian can claim it for you.</p>";
     const steps = {
-      offered: () => `${help}${field("email", "Parent or guardian's email", "We'll send a code now and a short form to sign later. We only use this address for this prize.", 'type="email"')}
-        ${toggle("isAdult", "I'm 18 or older, and I'm the player or their parent or guardian")}<button class="wide main" data-action="sendCode"><span>Send me a code</span></button>${contest.hasCode ? `<button class="link" data-action="haveCode">I already have a code</button>` : ""}
+      offered: () => `${help}${field("email", "Email address", "We'll send a code now and a short form to sign later. We only use this address for this prize.", 'type="email"')}
+        ${toggle("isAdult", "I'm 18 or older")}<button class="wide main" data-action="sendCode"><span>Send me a code</span></button>${contest.hasCode ? `<button class="link" data-action="haveCode">I already have a code</button>` : ""}
         <small>Claim it by Jan 25, 2027. After that, it goes to the next player.</small>`,
       codeSent: () => `${help}${field("code", "Code", "We sent 6 digits to your email address. They work for 15 minutes.", 'inputmode="numeric"')}<button class="wide main" data-action="confirm"><span>Claim the prize</span></button><button class="link" data-action="newCode">Get a new code</button>`,
-      claimed: () => "<p>The prize is claimed!</p><p>We'll email the adult who claimed it a short form to sign, and then pay them.</p>",
+      claimed: () => "<p>The prize is claimed!</p><p>We'll email a short form to sign, and then pay the prize.</p>",
     };
     return `<h2>Claim ${contest.prize}</h2><div class="list form">${steps[contest.me.prize]()}${problemText()}${rulesLink}</div>`;
   },
@@ -125,7 +125,7 @@ const ContestActions = {
   back: () => { sheet = contest.back.pop(); if (!contest.back.length) contest.back = null; },
   close: () => { sheet = null; contest.back = null; contest.problem = ""; looks.wanted = null; },
   anotherName: () => { readToggles(); contest.name = randomName(); redraw(); },
-  enter: () => { readToggles(); if (check(contest.agrees.isAllowed && contest.agrees.agrees, "Turn on both switches to enter.")) contest.me = { nickname: contest.name, prize: null }; },
+  enter: () => { readToggles(); if (check(contest.agrees.agrees, "Turn on the switch to enter.")) contest.me = { nickname: contest.name, prize: null }; },
   rename: () => { contest.me.nickname = contest.name; redraw(); },
   sendCode: () => { readToggles(); if (check(contest.agrees.isAdult, "Only an adult can claim the prize.") && check(/^\S+@\S+\.\S+$/.test(typed("email")), "That doesn't look like an email address.")) { contest.me.prize = "codeSent"; contest.hasCode = true; } },
   haveCode: () => { contest.me.prize = "codeSent"; contest.problem = ""; redraw(); },

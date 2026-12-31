@@ -39,7 +39,7 @@ struct ContestBoard: View {
                 VStack(spacing: 2) {
                     Text(prize.state == .claimed ? "Your \(contest.prize) prize is claimed" : "You won \(contest.prize)!")
                         .font(.print(20))
-                    if prize.state != .claimed { Hint("Get your parent or guardian to claim it.") }
+                    if prize.state != .claimed { Hint("Tap here to claim it.") }
                 }
                 .frame(maxWidth: .infinity, minHeight: 62)
             }

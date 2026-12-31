@@ -8,7 +8,7 @@ export const RULES_VERSION = "1";
 const PAGE_LENGTH = 25, WINNER_WEEKS = 4, PLACES = 3;
 const MAX_BODY = 200_000;
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-// How long the winner's parent has to claim the prize. The official rules say so too.
+// How long the winner has to claim the prize. The official rules say so too.
 const CLAIM_TIME = 14 * DAY;
 const CODE_LIFE = 15 * MINUTE, CODE_TRIES = 5;
 const CODES_AN_HOUR = 3, CODES_A_DAY = 5;
@@ -154,7 +154,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
   async function join(request) {
     need(await allow("JOINS", addressOf(request)), 429, "too_busy");
     const { nickname, isEligible, acceptsRules } = await readBody(request);
-    // An adult, or a child whose parent agrees. The game never asks which, or how old the player is.
+    // The player says the rules allow them to enter. The game never asks how old they are.
     need(isEligible === true && acceptsRules === RULES_VERSION, 400, "must_accept_rules");
     need(isContestName(nickname), 400, "nickname_not_allowed");
     const token = randomToken(), token_hash = await hash(token), time = now(), day = Math.floor(time / DAY);
@@ -229,7 +229,7 @@ export function createContest({ db, secret, adminKey, launchDate, prize, sponsor
 
   // MARK: Claiming a prize
 
-  // Only an adult can claim: the winner's parent or guardian, or a winner who is an adult. Nobody else is ever
+  // Only an adult can claim: the winner, or a parent or guardian of a younger winner. Nobody else is ever
   // asked for an email address.
   async function startClaim(request) {
     const { email, isAdult } = await readBody(request), player = await requirePlayer(request), time = now();
