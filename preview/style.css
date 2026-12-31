@@ -108,7 +108,7 @@ button > .long { font-size: calc(15 * var(--u)); white-space: nowrap; }
 .rules-link { align-self: flex-end; height: calc(36 * var(--u)); padding: 0 calc(6 * var(--u)); font: 700 calc(14 * var(--u)) var(--words); color: var(--paper); -webkit-text-stroke: calc(4.5 * var(--u)) var(--ink); paint-order: stroke fill; }
 .link { display: block; margin: calc(10 * var(--u)) auto 0; min-height: calc(40 * var(--u)); font: 700 calc(16 * var(--u)) var(--words); text-decoration: underline; }
 .leave, .problem { color: var(--rose); }
-.tabs { margin: calc(10 * var(--u)) 0 0 calc(10 * var(--u)); }
+.tabs { margin: calc(10 * var(--u)) 0; }
 .tabs button > span { font-size: calc(17 * var(--u)); min-height: calc(35 * var(--u)); }
 .list { padding: 0 calc(8 * var(--u)); scrollbar-width: thin; scrollbar-color: #e58070 transparent; }
 .list h3 { margin: calc(18 * var(--u)) 0 calc(8 * var(--u)); font: calc(19 * var(--u))/1.15 "Potta One"; }
