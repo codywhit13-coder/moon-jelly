@@ -155,6 +155,97 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// A skin is only sold to a grown-up, and is still there after a restart. No money moves: the app stands in for Apple.
+    @MainActor
+    func testBuyingASkin() {
+        continueAfterFailure = false
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let app = XCUIApplication()
+        let rounds: [(UIDeviceOrientation, String, String)] =
+            isPad ? [(.portrait, "portrait", "Koi Pond"), (.landscapeLeft, "landscape", "Kintsugi")]
+            : [(.portrait, "portrait", "Koi Pond")]
+        for (orientation, name, skin) in rounds {
+            XCUIDevice.shared.orientation = orientation
+            app.launchArguments = quiet + ["-bestScore", "12", "-sampleShop", "open"]
+            openSkins(in: app)
+            let tile = self.tile("\(skin) jelly", in: app)
+            XCTAssertEqual(tile.label, "\(skin) jelly. Locked. $1.99")
+            tile.tap()
+            let buy = app.buttons["Buy for $1.99"].firstMatch
+            XCTAssertTrue(buy.waitForExistence(timeout: patience))
+            XCTAssertTrue(buy.isHittable)
+            saveScreenshot("\(name)-60-offer")
+
+            buy.tap()
+            answerTheGrownUp(isRight: false, in: app)
+            XCTAssertTrue(text("That isn't the answer", in: app).waitForExistence(timeout: patience))
+            XCTAssertFalse(tile.isSelected)
+            buy.tap()
+            answerTheGrownUp(isRight: true, in: app, picture: "\(name)-61-question")
+            XCTAssertTrue(text("It's yours to keep", in: app).waitForExistence(timeout: patience))
+            let isWorn = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tile)
+            wait(for: [isWorn], timeout: patience)
+            XCTAssertFalse(buy.exists)
+            saveScreenshot("\(name)-62-bought")
+            app.terminate()
+
+            // It is worn after a restart, also when the shop cannot be reached.
+            app.launchArguments = quiet + ["-bestScore", "12", "-sampleShop", "offline"]
+            openSkins(in: app)
+            XCTAssertTrue(app.staticTexts["\(skin) jelly, Sunset reef"].firstMatch.waitForExistence(timeout: patience))
+            self.tile("Dragonfire jelly", in: app).tap()
+            XCTAssertTrue(text("The shop can't be reached", in: app).waitForExistence(timeout: patience))
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Buy'")).count, 0)
+            self.tile("Restore purchases", in: app).tap()
+            XCTAssertTrue(text("Your skins are back", in: app).waitForExistence(timeout: patience))
+            saveScreenshot("\(name)-63-restored")
+            app.terminate()
+
+            // On a child's account a parent has to approve it first.
+            app.launchArguments = quiet + ["-bestScore", "12", "-sampleShop", "waiting"]
+            openSkins(in: app)
+            self.tile("Dragonfire jelly", in: app).tap()
+            XCTAssertTrue(buy.waitForExistence(timeout: patience))
+            buy.tap()
+            answerTheGrownUp(isRight: true, in: app)
+            XCTAssertTrue(text("has to approve this", in: app).waitForExistence(timeout: patience))
+            XCTAssertFalse(self.tile("Dragonfire jelly", in: app).isSelected)
+            saveScreenshot("\(name)-64-waiting")
+            app.terminate()
+        }
+    }
+
+    @MainActor
+    private func openSkins(in app: XCUIApplication) {
+        app.launch()
+        app.buttons["Skins & themes"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: patience))
+    }
+
+    /// Scrolls to a choice on the Skins screen.
+    @MainActor
+    private func tile(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: patience), label)
+        for _ in 0..<8 where !tile.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
+        return tile
+    }
+
+    /// Works out the sum that keeps children from buying anything.
+    @MainActor
+    private func answerTheGrownUp(isRight: Bool, in app: XCUIApplication, picture: String? = nil) {
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: patience))
+        let words = alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+        let numbers = words.split { !$0.isNumber }.compactMap { Int($0) }
+        XCTAssertEqual(numbers.count, 2, words)
+        alert.textFields.firstMatch.tap()
+        alert.textFields.firstMatch.typeText("\(numbers.reduce(1, *) + (isRight ? 0 : 1))")
+        if let picture { saveScreenshot(picture) }
+        alert.buttons["Continue"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: patience))
+    }
+
     /// Every premium skin, in every place and reef style. Their pictures must really move.
     @MainActor
     func testPremiumSkinsAndPlaces() {
@@ -166,7 +257,9 @@ final class ScreenshotTests: XCTestCase {
             ("tempest", "Tempest"), ("leviathan", "Leviathan"), ("eclipse", "Eclipse"), ("midnight", "Midnight Zone"),
             ("dragonfire", "Dragonfire"), ("koi", "Koi Pond"), ("kintsugi", "Kintsugi"), ("aurora", "Northern Lights"),
         ]
-        app.launchArguments = quiet + ["-bestScore", "200"]
+        // The shop skins have to be bought.
+        let bought = ["-ownedSkins", "(midnight, dragonfire, koi, kintsugi, aurora)"]
+        app.launchArguments = quiet + bought + ["-bestScore", "200"]
         app.launch()
         app.buttons["Skins & themes"].firstMatch.tap()
         // The preview is between this button and the name of the look. The home screen also says "Skins & themes".
@@ -206,7 +299,7 @@ final class ScreenshotTests: XCTestCase {
         for (index, (skin, _)) in skins.enumerated() {
             if isPad { XCUIDevice.shared.orientation = index.isMultiple(of: 2) ? .portrait : .landscapeLeft }
             // The first four show the sunset reef in every place.
-            app.launchArguments = [
+            app.launchArguments = bought + [
                 "-runsSinceAd", "0", "-bestScore", "200", "-jellyColor", skin, "-autoplay", "500",
                 "-place", "\((index * 3 + index / 4) % 4)", "-reefStyle", index < 4 ? "sunset" : reefs[index % 4],
                 "-ownedReefStyles", "(moonlight, kelp, candy)",

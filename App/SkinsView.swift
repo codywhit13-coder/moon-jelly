@@ -12,6 +12,10 @@ struct SkinsView: View {
     let model: GameModel
     /// A locked look that the player wants to see.
     @State private var wanted: Look?
+    /// Only a grown-up should be able to answer it before something is bought.
+    @State private var question = GrownUpQuestion()
+    @State private var isAsking = false
+    @State private var answer = ""
 
     var body: some View {
         MenuSheet(title: Self.title) {
@@ -31,14 +35,7 @@ struct SkinsView: View {
                         heading("Earned premium skins")
                             .padding(.top, 6)
                         grid(JellyColor.allCases.filter { $0.isPremium && !$0.isForSale }.map { .jelly($0) }, columns: 3)
-                        if model.showsPaidSkins {
-                            heading("Shop skins")
-                                .padding(.top, 6)
-                            Text("Free to try in this test version. Nothing can be bought yet.")
-                                .font(.print(15, relativeTo: .subheadline))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: 3)
-                        }
+                        if model.shop.isOpen || model.lendsShopSkins { shopSkins }
                         heading("Reef styles")
                             .padding(.top, 6)
                         grid(ReefStyle.allCases.map { .reef($0) }, columns: 2)
@@ -47,6 +44,81 @@ struct SkinsView: View {
                 }
             }
             .frame(maxWidth: 560)
+        }
+        .task { await model.shop.loadPrices() }
+        .onChange(of: model.shop.owned) {
+            // Bought now, or approved by a parent while this screen was open.
+            if case .jelly(let color) = wanted, model.shop.owned.contains(color) { wanted = nil }
+        }
+        .onDisappear { model.shop.note = nil }
+        .alert("Ask a grown-up", isPresented: $isAsking) {
+            TextField("Answer", text: $answer)
+                .keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Continue") { checkAnswer() }
+        } message: {
+            Text("A parent or guardian needs to answer this before anything is bought. What is \(question.text)?")
+        }
+    }
+
+    // MARK: The shop
+
+    @ViewBuilder
+    private var shopSkins: some View {
+        heading("Shop skins")
+            .padding(.top, 6)
+        Text(
+            model.shop.isOpen
+                ? "Bought once and kept for good. They only change how the jelly looks."
+                : "Free to try in this test version. Nothing can be bought yet."
+        )
+        .font(.print(15, relativeTo: .subheadline))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        grid(JellyColor.allCases.filter(\.isForSale).map { .jelly($0) }, columns: 3)
+        if model.shop.isOpen {
+            Button {
+                wanted = nil
+                Task { await model.shop.restore() }
+            } label: {
+                Text("Restore purchases")
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(PlaqueButtonStyle())
+            .disabled(model.shop.isBusy)
+        }
+    }
+
+    /// The shop skin that the player wants to see, if it has to be bought first.
+    private var offer: JellyColor? {
+        if case .jelly(let color) = wanted, color.isForSale, model.shop.isOpen { color } else { nil }
+    }
+
+    private func buyButton(price: String) -> some View {
+        mainButton(model.shop.isBusy ? "One moment…" : "Buy for \(price)", isReady: !model.shop.isBusy) {
+            question = GrownUpQuestion()
+            answer = ""
+            isAsking = true
+        }
+    }
+
+    private func checkAnswer() {
+        guard let offer else { return }
+        guard question.isAnswered(by: answer) else {
+            model.shop.note = .wrongAnswer
+            return
+        }
+        Task { await model.buy(offer) }
+    }
+
+    private func words(for note: Shop.Note) -> String {
+        switch note {
+        case .bought: "It's yours to keep. Thank you!"
+        case .waiting: "Your parent or guardian has to approve this. The skin unlocks as soon as they do."
+        case .failed: "That didn't work, and nothing was bought. Try again later."
+        case .wrongAnswer: "That isn't the answer. Ask a grown-up to help you."
+        case .restored: "Your skins are back."
+        case .nothingToRestore: "There are no purchases to restore on this Apple Account."
         }
     }
 
@@ -90,25 +162,39 @@ struct SkinsView: View {
             Text(wanted.map { name($0) } ?? "\(name(.jelly(model.color))), \(name(.reef(model.reef)))")
                 .font(.print(20, relativeTo: .headline))
             Text(detail).font(.print(15, relativeTo: .subheadline))
-            if let wanted, canLend(wanted) {
-                Button {
-                    Task { await watchAd(for: wanted) }
-                } label: {
-                    Text("Watch an ad")
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+            if let offer {
+                if model.shop.canBuy, model.shop.note != .waiting, let price = model.shop.prices[offer] {
+                    buyButton(price: price)
                 }
-                .buttonStyle(PlaqueButtonStyle(kind: .main))
-                .disabled(!model.ads.canEarnReward)
-                .opacity(model.ads.canEarnReward ? 1 : 0.5)
-                .padding(.top, 4)
+            } else if let wanted, canLend(wanted) {
+                mainButton("Watch an ad", isReady: model.ads.canEarnReward) {
+                    Task { await watchAd(for: wanted) }
+                }
             }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
     }
 
+    private func mainButton(_ title: String, isReady: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(PlaqueButtonStyle(kind: .main))
+        .disabled(!isReady)
+        .opacity(isReady ? 1 : 0.5)
+        .padding(.top, 4)
+    }
+
     private var detail: String {
+        if let note = model.shop.note { return words(for: note) }
+        if let offer {
+            if !model.shop.canBuy { return "Purchases are turned off on this device." }
+            return model.shop.prices[offer] == nil
+                ? "The shop can't be reached. Try again later." : "Bought once and yours to keep."
+        }
         switch wanted {
         case .jelly(let color)?:
             let score = color.rank?.score ?? 0
@@ -178,6 +264,9 @@ struct SkinsView: View {
                 .font(.print(15, relativeTo: .subheadline))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                if isLocked, let price = price(of: look) {
+                    Text(price).font(.print(14, relativeTo: .footnote))
+                }
             }
             .padding(8)
             .frame(maxWidth: .infinity)
@@ -190,7 +279,7 @@ struct SkinsView: View {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
-        .accessibilityLabel(name(look) + (isLocked ? ". Locked" : ""))
+        .accessibilityLabel(name(look) + (isLocked ? ". Locked" + (price(of: look).map { ". \($0)" } ?? "") : ""))
         .accessibilityAddTraits(isWorn ? .isSelected : [])
     }
 
@@ -209,7 +298,14 @@ struct SkinsView: View {
         }
     }
 
+    /// Nil if it is not in the shop.
+    private func price(of look: Look) -> String? {
+        guard model.shop.isOpen, case .jelly(let color) = look else { return nil }
+        return model.shop.prices[color]
+    }
+
     private func tap(_ look: Look) {
+        model.shop.note = nil
         guard isUnlocked(look) else {
             wanted = look
             return
@@ -240,5 +336,17 @@ struct SkinsView: View {
         case .jelly: "\(shortName(look)) jelly"
         case .reef: "\(shortName(look)) reef"
         }
+    }
+}
+
+/// A sum that is easy for an adult and hard for a small child.
+struct GrownUpQuestion {
+    private let first = Int.random(in: 12...19)
+    private let second = Int.random(in: 6...9)
+
+    var text: String { "\(first) × \(second)" }
+
+    func isAnswered(by answer: String) -> Bool {
+        Int(answer.trimmingCharacters(in: .whitespaces)) == first * second
     }
 }

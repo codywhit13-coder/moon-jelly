@@ -1,4 +1,5 @@
-// The five skins that will be sold: Midnight Zone, Dragonfire, Koi Pond, Kintsugi and Northern Lights.
+// The five skins in the shop: Midnight Zone, Dragonfire, Koi Pond, Kintsugi and Northern Lights.
+// shop: they have to be bought. Prices come from App Store Connect. In TestFlight, buying is free.
 // test: everyone can wear them for free, to try them out. Never send this to the App Store.
-// off:  nobody sees them. Use this until the shop is ready.
-PAID_SKINS = test
+// off:  nobody sees them.
+PAID_SKINS = shop

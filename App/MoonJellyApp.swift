@@ -26,6 +26,8 @@ struct MoonJellyApp: App {
                 }
             }
             .task { model.gameCenter.start() }
+            .task { await model.shop.watchPurchases() }
+            .task { await model.shop.refresh() }
             .task(id: model.screen) {
                 guard model.screen == .gameOver else { return }
                 await model.ads.showBetweenRuns { model.screen == .gameOver && !model.isCovered }
@@ -37,7 +39,7 @@ struct MoonJellyApp: App {
                 // A good moment to send scores that were made offline.
                 guard scenePhase == .active else { return }
                 model.gameCenter.sync()
-                if model.screen == .home || model.screen == .gameOver { model.updateColor() }
+                model.updateColorBetweenRuns()
                 Task { await model.contest.refresh() }
             }
         }

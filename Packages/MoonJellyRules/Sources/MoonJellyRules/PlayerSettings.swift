@@ -7,6 +7,7 @@ public struct PlayerSettings {
     private static let colorKey = "jellyColor"
     private static let trialKey = "colorTrial"
     private static let trialEndKey = "colorTrialEnd"
+    private static let ownedSkinsKey = "ownedSkins"
     private static let reefKey = "reefStyle"
     private static let ownedReefsKey = "ownedReefStyles"
     private let defaults: UserDefaults
@@ -47,8 +48,23 @@ public struct PlayerSettings {
     }
 
     public func isUnlocked(_ color: JellyColor, best: Int, at now: Date = .now) -> Bool {
-        guard let rank = color.rank else { return paidSkins == .test }
+        guard let rank = color.rank else {
+            return switch paidSkins {
+            case .off: false
+            case .test: true
+            case .shop: ownedSkins.contains(color)
+            }
+        }
         return rank.isEarned(by: best) || trialEnd(of: color, at: now) != nil
+    }
+
+    /// The skins that were bought. Saved here so that they can be worn at once, and without internet.
+    public var ownedSkins: Set<JellyColor> {
+        get {
+            let saved = defaults.stringArray(forKey: Self.ownedSkinsKey) ?? []
+            return Set(saved.compactMap(JellyColor.init).filter(\.isForSale))
+        }
+        nonmutating set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: Self.ownedSkinsKey) }
     }
 
     /// Lends a color for a day. Only one color can be tried at a time, and premium skins are never lent.

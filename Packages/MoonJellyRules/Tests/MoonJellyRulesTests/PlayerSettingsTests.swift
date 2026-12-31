@@ -46,6 +46,38 @@ final class PlayerSettingsTests: XCTestCase {
         XCTAssertEqual(settings.color(best: 10), .blue)
     }
 
+    func testABoughtSkinIsKept() {
+        let settings = PlayerSettings(defaults: defaults, paidSkins: .shop)
+        settings.choose(.koi, best: 5_000)
+        XCTAssertEqual(settings.color(best: 0), .turquoise, "not bought yet")
+
+        settings.ownedSkins = [.koi, .aurora]
+        settings.choose(.koi, best: 0)
+        let reopened = PlayerSettings(defaults: defaults, paidSkins: .shop)
+        XCTAssertEqual(reopened.color(best: 0), .koi)
+        XCTAssertEqual(reopened.ownedSkins, [.koi, .aurora])
+        XCTAssertFalse(reopened.isUnlocked(.midnight, best: 5_000))
+
+        // A refund takes it back.
+        reopened.ownedSkins = [.aurora]
+        XCTAssertEqual(reopened.color(best: 10), .blue)
+
+        // Earned skins cannot be slipped in.
+        defaults.set(["eclipse", "nonsense", "koi"], forKey: "ownedSkins")
+        XCTAssertEqual(reopened.ownedSkins, [.koi])
+        XCTAssertFalse(reopened.isUnlocked(.eclipse, best: 0))
+    }
+
+    /// Apple never lets these names change, and the ones in App Store Connect must match them exactly.
+    func testProductNames() {
+        XCTAssertEqual(
+            JellyColor.allCases.compactMap(\.productID),
+            ["midnight", "dragonfire", "koi", "kintsugi", "aurora"].map { "com.codywhit13.moonjelly.skin." + $0 })
+        XCTAssertEqual(JellyColor(productID: "com.codywhit13.moonjelly.skin.koi"), .koi)
+        XCTAssertNil(JellyColor(productID: "com.codywhit13.moonjelly.skin.eclipse"), "It is earned, not sold.")
+        XCTAssertNil(JellyColor(productID: "koi"))
+    }
+
     func testPremiumSkinsAreNeverLent() {
         let settings = PlayerSettings(defaults: defaults)
         for color in [JellyColor.eclipse, .koi] {

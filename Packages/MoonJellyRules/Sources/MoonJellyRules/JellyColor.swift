@@ -3,7 +3,7 @@ public enum JellyColor: String, CaseIterable, Sendable {
     case turquoise, blue, lime, violet, pink, pearl
     // Premium skins that move. These are earned with a score.
     case tempest, leviathan, eclipse
-    // These will be sold.
+    // These are sold in the shop.
     case midnight, dragonfire, koi, kintsugi, aurora
 
     public var name: String {
@@ -18,15 +18,28 @@ public enum JellyColor: String, CaseIterable, Sendable {
     /// The rank that unlocks it. Nil if it is for sale.
     public var rank: Rank? { Rank.allCases.first { $0.color == self } }
     public var isForSale: Bool { rank == nil }
+
+    private static let productPrefix = "com.codywhit13.moonjelly.skin."
+
+    /// What App Store Connect calls it. Nil if it cannot be bought. Apple never lets these change.
+    public var productID: String? { isForSale ? Self.productPrefix + rawValue : nil }
+
+    public init?(productID: String) {
+        guard let color = Self.allCases.first(where: { $0.productID == productID }) else { return nil }
+        self = color
+    }
+
     public var isPremium: Bool { isForSale || rank.map { $0.rawValue > Rank.moon.rawValue } == true }
 }
 
-/// Whether the skins that will be sold can be worn.
+/// Whether the shop skins can be worn.
 public enum PaidSkins: String, Sendable {
     /// Nobody sees them.
     case off
-    /// Everyone can wear them, to try them out before there is a shop.
+    /// Everyone can wear them for free, to try them out.
     case test
+    /// Only those who bought them can wear them.
+    case shop
 }
 
 extension Rank {

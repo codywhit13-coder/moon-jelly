@@ -28,6 +28,7 @@ final class GameModel {
     let gameCenter = GameCenter()
     let contest = Contest()
     let ads = AdManager()
+    let shop: Shop
 
     /// Set by the game, so the menus can control it.
     @ObservationIgnored var play: () -> Void = {}
@@ -36,20 +37,22 @@ final class GameModel {
 
     private let bestScores = BestScoreStore()
     private let settings: PlayerSettings
-    /// The skins that will be sold can only be tried in test versions. Set in `Support/Skins.xcconfig`.
-    let showsPaidSkins: Bool
+    /// True in test versions where everyone can wear the shop skins. Set in `Support/Skins.xcconfig`.
+    let lendsShopSkins: Bool
 
     init() {
         let best = BestScoreStore().best
         let paidSkins = (Bundle.main.object(forInfoDictionaryKey: "PaidSkins") as? String).flatMap(PaidSkins.init)
         let settings = PlayerSettings(paidSkins: paidSkins ?? .off)
         self.settings = settings
-        showsPaidSkins = paidSkins == .test
+        lendsShopSkins = paidSkins == .test
+        shop = Shop(isOpen: paidSkins == .shop, settings: settings)
         self.best = best
         color = settings.color(best: best)
         reef = settings.reef
         isSoundOn = settings.isSoundOn
         isVibrationOn = settings.isVibrationOn
+        shop.tookBack = { [weak self] in self?.updateColorBetweenRuns() }
     }
 
     /// True while another screen is in front of the game.
@@ -90,6 +93,10 @@ final class GameModel {
         color = settings.color(best: best)
     }
 
+    func updateColorBetweenRuns() {
+        if screen == .home || screen == .gameOver { updateColor() }
+    }
+
     func wear(_ newColor: JellyColor) {
         settings.choose(newColor, best: best)
         updateColor()
@@ -102,7 +109,12 @@ final class GameModel {
         reef = settings.reef
     }
 
-    func isUnlocked(_ color: JellyColor) -> Bool { settings.isUnlocked(color, best: best) }
+    func isUnlocked(_ color: JellyColor) -> Bool {
+        // The shop tells the screen when this changes, and the settings cannot.
+        if shop.isOpen, color.isForSale { return shop.owned.contains(color) }
+        return settings.isUnlocked(color, best: best)
+    }
+
     func isUnlocked(_ reef: ReefStyle) -> Bool { !ads.isOn || settings.isUnlocked(reef) }
 
     /// When the player's color has to be given back. Nil if it was earned with a score.
@@ -124,6 +136,11 @@ final class GameModel {
         settings.unlock(newReef)
         choose(newReef)
         return true
+    }
+
+    /// Buys a skin and puts it on.
+    func buy(_ newColor: JellyColor) async {
+        if await shop.buy(newColor) { wear(newColor) }
     }
 
     func setSound(_ isOn: Bool) {
