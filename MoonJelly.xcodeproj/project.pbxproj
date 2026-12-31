@@ -269,6 +269,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				/* Older systems do not have it, and must still open the game. */
+				OTHER_LDFLAGS = "-weak_framework DeclaredAgeRange";
 				PRODUCT_BUNDLE_IDENTIFIER = com.codywhit13.moonjelly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -294,6 +296,8 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				/* Older systems do not have it, and must still open the game. */
+				OTHER_LDFLAGS = "-weak_framework DeclaredAgeRange";
 				PRODUCT_BUNDLE_IDENTIFIER = com.codywhit13.moonjelly;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

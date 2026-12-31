@@ -108,7 +108,7 @@ final class GameCenter {
         }
     }
 
-    private static var topViewController: UIViewController? {
+    static var topViewController: UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         var top = scenes.compactMap { $0.keyWindow }.first?.rootViewController
         while let next = top?.presentedViewController { top = next }

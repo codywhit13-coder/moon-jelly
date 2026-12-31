@@ -48,13 +48,20 @@ export_archive() {
     -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 }
 
-# Make a local copy first, to check that Game Center will work before anything is uploaded.
+# Make a local copy first, to check that Game Center and the age check will work before anything is uploaded.
 plutil -replace destination -string export -o "$work/LocalExport.plist" Support/ExportOptions.plist
 export_archive "$work/LocalExport.plist" "$work/local"
 unzip -q "$work/local/MoonJelly.ipa" -d "$work/ipa"
 codesign -d --entitlements - --xml "$work/ipa/Payload/MoonJelly.app" 2>/dev/null > "$work/signed.plist"
-if [ "$(plutil -extract "com\.apple\.developer\.game-center" raw "$work/signed.plist")" != "true" ]; then
-  echo "The signed app is missing the Game Center entitlement" >&2
+for entitlement in game-center declared-age-range; do
+  if [ "$(plutil -extract "com\.apple\.developer\.$entitlement" raw "$work/signed.plist")" != "true" ]; then
+    echo "The signed app is missing the $entitlement entitlement" >&2
+    exit 1
+  fi
+done
+# iOS 17 does not have this framework, and would not open an app that insists on it.
+if ! otool -L "$work/ipa/Payload/MoonJelly.app/MoonJelly" | grep "DeclaredAgeRange" | grep -q "weak"; then
+  echo "DeclaredAgeRange has to be linked weakly" >&2
   exit 1
 fi
 

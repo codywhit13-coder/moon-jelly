@@ -35,6 +35,9 @@ struct MoonJellyApp: App {
             .task(id: scenePhase) {
                 if scenePhase == .active { await model.contest.keepReady() }
             }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await AgeCheck.run { model.screen == .home && !model.isCovered } }
+            }
             .onChange(of: scenePhase) {
                 // A good moment to send scores that were made offline.
                 guard scenePhase == .active else { return }
