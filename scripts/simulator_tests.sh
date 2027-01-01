@@ -103,5 +103,12 @@ xcodebuild build-for-testing \
 # The scheme turns off Xcode's own recording of the screen, which slows the test Macs down.
 grep -hA1 -E "AttachmentLifetime|ScreenCapture" "$output"/derived/Build/Products/*.xctestrun || true
 
+# The first start on a new simulator can take longer than a test may wait, so it happens before the tests.
+xcrun simctl bootstatus "$simulator" -b
+xcrun simctl install "$simulator" "$output/derived/Build/Products/Debug-iphonesimulator/MoonJelly.app"
+xcrun simctl launch "$simulator" com.codywhit13.moonjelly || echo "The first start of the app failed" >&2
+sleep 15
+xcrun simctl terminate "$simulator" com.codywhit13.moonjelly || true
+
 test_on "$device" "$simulator"
 exit "$failed"
